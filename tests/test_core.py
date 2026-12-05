@@ -326,5 +326,67 @@ class DbTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await limits.check(100))
 
 
+class StreamWiringTests(unittest.IsolatedAsyncioTestCase):
+    """stream_to_discord() connected to the splitter (guide Part 12, feature A2)."""
+
+    class FakeMsg:
+        def __init__(self, content=None):
+            self.content = content
+            self.view = None
+
+        async def edit(self, content=None, view=None, **kw):
+            if content is not None:
+                self.content = content
+            if view is not None:
+                self.view = view
+            return self
+
+    async def _stream(self, text, chunk=40, footer="\n-# openai/test"):
+        from bot import chat as chat_mod
+        msgs = [self.FakeMsg("Thinking...")]
+
+        async def send(content, **kw):
+            m = self.FakeMsg(content)
+            msgs.append(m)
+            return m
+
+        async def agen():
+            for i in range(0, len(text), chunk):
+                yield "delta", text[i:i + chunk]
+            yield "usage", (11, 22)
+
+        out, usage, cur = await chat_mod.stream_to_discord(msgs[0], send, agen(), footer, None)
+        return out, usage, msgs, cur, footer
+
+    @staticmethod
+    def _fences(content: str) -> int:
+        return sum(1 for line in content.splitlines() if line.strip().startswith("```"))
+
+    async def test_long_code_answer_is_split_with_balanced_fences(self):
+        code = "\n".join(f"    value_{i} = {i} * 2" for i in range(150))
+        text = "Intro text\n```python\n" + code + "\n```\nOutro text"
+        out, usage, msgs, cur, footer = await self._stream(text)
+
+        self.assertEqual(out, text)                       # nothing lost from the stream
+        self.assertEqual(usage, (11, 22))
+        self.assertGreater(len(msgs), 1)                  # it really split
+        self.assertIs(cur, msgs[-1])                      # last message carries the answer
+        for m in msgs:
+            self.assertEqual(self._fences(m.content) % 2, 0, m.content[:120])
+            self.assertLessEqual(len(m.content), 2000)    # Discord's cap
+        joined = "".join(m.content for m in msgs)
+        self.assertIn("value_149 = 149 * 2", joined)      # the code survived, in order
+        self.assertLess(joined.index("value_0 = 0 * 2"), joined.index("value_149 = 149 * 2"))
+        self.assertTrue(msgs[-1].content.endswith(footer))
+
+    async def test_short_answer_stays_one_message(self):
+        text = "Just a short reply."
+        out, usage, msgs, cur, footer = await self._stream(text)
+        self.assertEqual(out, text)
+        self.assertEqual(usage, (11, 22))
+        self.assertEqual(len(msgs), 1)
+        self.assertEqual(msgs[0].content, text + footer)
+
+
 if __name__ == "__main__":
     unittest.main()

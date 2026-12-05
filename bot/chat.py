@@ -4,7 +4,7 @@ import time
 
 import discord
 
-from core import config, db, gateway, history, limits, personalities, vault
+from core import config, db, gateway, history, limits, personalities, splitter, vault
 
 log = logging.getLogger("ashen.chat")
 
@@ -90,8 +90,19 @@ async def stream_to_discord(first, send, agen, footer: str, view):
         full.append(val)
         buf += val
         while len(buf) > LIMIT:
-            head, buf = buf[:LIMIT], buf[LIMIT:]
-            await cur.edit(content=head)
+            parts = splitter.split_message(buf, LIMIT)
+            if len(parts) < 2 or any(len(p) > LIMIT for p in parts):
+                # Whitespace-heavy edge case the splitter cannot cut safely:
+                # fall back to a plain cut so the loop still makes progress.
+                head, buf = buf[:LIMIT], buf[LIMIT:]
+                await cur.edit(content=head)
+            else:
+                # Emit every complete piece, keep the last (possibly reopened
+                # code fence) as the buffer for the next split.
+                await cur.edit(content=parts[0])
+                for mid in parts[1:-1]:
+                    await send(mid)
+                buf = parts[-1]
             cur = await send("…")
             last = time.monotonic()
         now = time.monotonic()
