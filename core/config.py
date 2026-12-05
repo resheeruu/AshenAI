@@ -1,0 +1,42 @@
+"""All settings come from environment variables (.env). Nothing secret is hardcoded."""
+import base64
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, str(default)))
+    except ValueError:
+        return default
+
+
+DISCORD_TOKEN = os.getenv("DISCORD_TOKEN", "")
+MASTER_KEY_B64 = os.getenv("MASTER_KEY", "")
+BIFROST_URL = os.getenv("BIFROST_URL", "").strip().rstrip("/")
+DB_PATH = os.getenv("DB_PATH", "data/ashen.db")
+
+DAILY_REQUEST_CAP = _int("DAILY_REQUEST_CAP", 50)
+DAILY_TOKEN_CAP = _int("DAILY_TOKEN_CAP", 100000)
+HISTORY_LIMIT = _int("HISTORY_LIMIT", 10)
+REQUEST_TIMEOUT = _int("REQUEST_TIMEOUT", 60)
+MAX_INPUT_CHARS = min(_int("MAX_INPUT_CHARS", 4000), 4000)
+MAX_PARALLEL = max(1, _int("MAX_PARALLEL", 3))
+DEV_GUILD_ID = _int("DEV_GUILD_ID", 0)
+OWNER_ID = _int("OWNER_ID", 0)
+
+
+def master_key() -> bytes:
+    try:
+        raw = base64.b64decode(MASTER_KEY_B64) if MASTER_KEY_B64 else b""
+    except Exception:
+        raw = b""
+    if len(raw) != 32:
+        raise RuntimeError(
+            "MASTER_KEY must be 32 random bytes, base64-encoded. "
+            "Run: python scripts/gen_master_key.py and paste the result into .env"
+        )
+    return raw

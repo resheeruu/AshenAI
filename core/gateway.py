@@ -1,0 +1,146 @@
+"""Talks to AI providers.
+
+Mode 1 (default): through Bifrost at BIFROST_URL. The user's key is sent with the request
+  (x-bf-direct-key: true) and is never stored inside Bifrost.
+Mode 2 (BIFROST_URL empty): "direct mode", calls the provider itself. Fallback if Bifrost
+  will not run on your device.
+"""
+import asyncio
+import json
+import logging
+
+import aiohttp
+
+from . import config
+from .sse import AnthropicParser, parse_openai_line
+
+log = logging.getLogger("ashen.gateway")
+
+# Verify these against each provider's current docs before relying on them.
+OPENAI_COMPAT = {
+    "openai": "https://api.openai.com/v1",
+    "groq": "https://api.groq.com/openai/v1",
+    "deepseek": "https://api.deepseek.com/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "mistral": "https://api.mistral.ai/v1",
+    "together": "https://api.together.xyz/v1",
+    "cerebras": "https://api.cerebras.ai/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
+}
+PROVIDERS = list(OPENAI_COMPAT) + ["anthropic"]
+ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+
+
+class GatewayError(Exception):
+    """user_message is safe to show in Discord. It never contains keys or raw provider bodies."""
+
+    def __init__(self, user_message: str, status: int | None = None):
+        super().__init__(user_message)
+        self.user_message = user_message
+        self.status = status
+
+
+def _explain(status: int) -> str:
+    if status in (401, 403):
+        return "The provider rejected your API key. Re-enter it with `/setup`."
+    if status == 402:
+        return "The provider says your account has no credit or billing. Check your provider dashboard."
+    if status == 404:
+        return "Model not found for this provider. Check the name with `/model`."
+    if status == 429:
+        return "Rate limit or quota reached on your provider account. Wait a bit or check your plan."
+    if status == 400:
+        return "The provider rejected the request. The model name may be wrong. Check `/model`."
+    if status >= 500:
+        return "The provider (or the gateway) had a server error. Try again soon."
+    return f"Unexpected response from the provider (HTTP {status})."
+
+
+def _redact(text: str, secret: str) -> str:
+    return text.replace(secret, "[redacted]") if secret else text
+
+
+def _openai_target(provider: str, model: str, api_key: str):
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    if config.BIFROST_URL:
+        headers["x-bf-direct-key"] = "true"
+        return f"{config.BIFROST_URL}/v1/chat/completions", f"{provider}/{model}", headers
+    base = OPENAI_COMPAT.get(provider)
+    if not base:
+        raise GatewayError("This provider needs the Bifrost gateway. Set BIFROST_URL or use another provider.")
+    return f"{base}/chat/completions", model, headers
+
+
+async def _lines(resp):
+    async for raw in resp.content:
+        yield raw.decode("utf-8", "ignore")
+
+
+async def stream_chat(session: aiohttp.ClientSession, provider: str, model: str, api_key: str, messages: list):
+    """Async generator of ("delta", text) and ("usage", (in, out)) events."""
+    timeout = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=config.REQUEST_TIMEOUT)
+    try:
+        if provider == "anthropic" and not config.BIFROST_URL:
+            async for ev in _stream_anthropic(session, model, api_key, messages, timeout):
+                yield ev
+            return
+
+        url, body_model, headers = _openai_target(provider, model, api_key)
+        for include_usage in (True, False):
+            payload = {"model": body_model, "messages": messages, "stream": True}
+            if include_usage:
+                payload["stream_options"] = {"include_usage": True}
+            async with session.post(url, json=payload, headers=headers, timeout=timeout) as resp:
+                if resp.status == 400 and include_usage:
+                    continue  # some endpoints reject stream_options: retry once without it
+                if resp.status != 200:
+                    body = _redact((await resp.text())[:300], api_key)
+                    log.warning("provider=%s status=%s body=%s", provider, resp.status, body)
+                    raise GatewayError(_explain(resp.status), resp.status)
+                async for line in _lines(resp):
+                    for kind, val in parse_openai_line(line):
+                        if kind == "error":
+                            raise GatewayError("The provider reported an error while answering.")
+                        if kind in ("delta", "usage"):
+                            yield kind, val
+                return
+    except asyncio.TimeoutError:
+        raise GatewayError("The provider took too long to answer. Try again.")
+    except aiohttp.ClientConnectorError:
+        where = "the Bifrost gateway" if config.BIFROST_URL else "the provider"
+        log.error("cannot connect to %s", where)
+        raise GatewayError(f"Could not reach {where}. If this keeps happening, tell the bot owner.")
+    except aiohttp.ClientError:
+        raise GatewayError("Network error while talking to the AI service. Try again.")
+
+
+async def _stream_anthropic(session, model, api_key, messages, timeout):
+    system = "\n".join(m["content"] for m in messages if m["role"] == "system")
+    turns = [m for m in messages if m["role"] != "system"]
+    payload = {"model": model, "max_tokens": 2048, "messages": turns, "stream": True}
+    if system:
+        payload["system"] = system
+    headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    parser = AnthropicParser()
+    async with session.post(ANTHROPIC_URL, json=payload, headers=headers, timeout=timeout) as resp:
+        if resp.status != 200:
+            body = _redact((await resp.text())[:300], api_key)
+            log.warning("provider=anthropic status=%s body=%s", resp.status, body)
+            raise GatewayError(_explain(resp.status), resp.status)
+        async for line in _lines(resp):
+            for kind, val in parser.feed(line):
+                if kind == "error":
+                    raise GatewayError("The provider reported an error while answering.")
+                if kind in ("delta", "usage"):
+                    yield kind, val
+
+
+async def complete(session, provider: str, model: str, api_key: str, messages: list):
+    """Non-streaming convenience: returns (full_text, usage_or_None)."""
+    parts, usage = [], None
+    async for kind, val in stream_chat(session, provider, model, api_key, messages):
+        if kind == "delta":
+            parts.append(val)
+        else:
+            usage = val
+    return "".join(parts), usage

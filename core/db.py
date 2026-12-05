@@ -1,0 +1,119 @@
+"""Tiny async wrapper around one SQLite connection (low RAM, one file, easy backup)."""
+import asyncio
+import os
+import sqlite3
+
+from . import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users(
+  user_id INTEGER PRIMARY KEY,
+  provider TEXT,
+  model TEXT,
+  personality TEXT NOT NULL DEFAULT 'friendly',
+  custom_prompt TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_keys(
+  user_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  ciphertext BLOB NOT NULL,
+  nonce BLOB NOT NULL,
+  key_version INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY(user_id, provider)
+);
+CREATE TABLE IF NOT EXISTS messages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  scope TEXT NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_messages ON messages(user_id, scope, id);
+CREATE TABLE IF NOT EXISTS usage(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  provider TEXT,
+  model TEXT,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  status TEXT NOT NULL,
+  latency_ms INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_usage ON usage(user_id, created_at);
+CREATE TABLE IF NOT EXISTS events(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events ON events(name, created_at);
+CREATE TABLE IF NOT EXISTS characters(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id INTEGER NOT NULL,
+  name TEXT NOT NULL COLLATE NOCASE,
+  prompt TEXT NOT NULL,
+  avatar_url TEXT,
+  UNIQUE(owner_id, name)
+);
+CREATE TABLE IF NOT EXISTS guild_settings(
+  guild_id INTEGER PRIMARY KEY,
+  allowed_channel_id INTEGER,
+  keyguard INTEGER NOT NULL DEFAULT 0
+);
+"""
+
+_conn: sqlite3.Connection | None = None
+_lock = asyncio.Lock()
+
+
+async def init() -> None:
+    global _conn
+    folder = os.path.dirname(config.DB_PATH)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    _conn = sqlite3.connect(config.DB_PATH, check_same_thread=False)
+    _conn.row_factory = sqlite3.Row
+    _conn.execute("PRAGMA journal_mode=WAL")
+    _conn.execute("PRAGMA foreign_keys=ON")
+    _conn.executescript(SCHEMA)
+    _conn.commit()
+
+
+def close() -> None:
+    global _conn
+    if _conn is not None:
+        _conn.close()
+        _conn = None
+
+
+def _run(sql: str, params: tuple):
+    cur = _conn.execute(sql, params)
+    _conn.commit()
+    return cur.rowcount
+
+
+def _one(sql: str, params: tuple):
+    return _conn.execute(sql, params).fetchone()
+
+
+def _all(sql: str, params: tuple):
+    return _conn.execute(sql, params).fetchall()
+
+
+async def execute(sql: str, params: tuple = ()) -> int:
+    async with _lock:
+        return await asyncio.to_thread(_run, sql, params)
+
+
+async def fetchone(sql: str, params: tuple = ()):
+    async with _lock:
+        return await asyncio.to_thread(_one, sql, params)
+
+
+async def fetchall(sql: str, params: tuple = ()):
+    async with _lock:
+        return await asyncio.to_thread(_all, sql, params)
