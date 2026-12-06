@@ -115,7 +115,9 @@ if not check_dependencies():
     )
     raise SystemExit(1)
 
-# -------------------- Project imports (safe now) -----------------
+import aiohttp
+
+# -------------------- Project imports (safe now) ---
 
 import logging as _logging
 import re as _re
