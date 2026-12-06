@@ -41,6 +41,52 @@ def _init_reminders_table():
     log.debug("Reminders table schema: %s", _sql)
 
 
+class RemindersCog(commands.Cog):
+    """C5: Reminders cog for Discord slash commands."""
+
+    def __init__(self, bot: commands.Bot) -> None:
+        self.bot = bot
+
+    @app_commands.command(name="remind", description="Set a personal reminder")
+    @app_commands.describe(
+        front="What the reminder says (prompt)",
+        back="Optional detailed note",
+        days="Days until due (default 7)",
+    )
+    async def remind_cmd(
+        self,
+        interaction: discord.User,
+        front: str,
+        back: str | None = None,
+        days: app_commands.Range[int, 1, 365] = 7,
+    ):
+        """Store a reminder card that will be checked by the scheduler."""
+        uid = interaction.user.id
+        due = int(time.time()) + days * 86400
+        await add_reminder(uid, front, back, due, days)
+        await interaction.response.send_message(
+            f"⏰ Reminder set: `{front}` — due in **{days}** day(s).",
+            ephemeral=True,
+        )
+
+    @app_commands.command(name="reminders", description="List your active reminders")
+    async def reminders_cmd(self, interaction: discord.User):
+        """Show all active reminder cards for the user."""
+        uid = interaction.user.id
+        reminders = await list_reminders(uid)
+        if not reminders:
+            await interaction.response.send_message(
+                "You have no active reminders.", ephemeral=True
+            )
+            return
+        lines = [f"**Your reminders:**"]
+        for r in reminders:
+            due = time.strftime("%Y-%m-%d", time.gmtime(r["next_due"]))
+            back_part = f" — {r['back']}" if r.get("back") else ""
+            lines.append(f"• **{r['front']}** (due {due}){back_part}")
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+
 async def add_reminder(
     user_id: int, front: str, back: str | None, next_due: int, interval_days: int = 7
 ) -> None:
@@ -108,52 +154,6 @@ async def list_reminders(user_id: int) -> list[dict]:
     ]
 
 
-# -- /remind command --
-
-
-@app_commands.command(name="remind", description="Set a personal reminder")
-@app_commands.describe(
-    front="What the reminder says (prompt)",
-    back="Optional detailed note",
-    days="Days until due (default 7)",
-)
-async def remind_cmd(
-    self,
-    interaction: discord.User,
-    front: str,
-    back: str | None = None,
-    days: app_commands.Range[int, 1, 365] = 7,
-):
-    """Store a reminder card that will be checked by the scheduler."""
-    uid = interaction.user.id
-    due = int(time.time()) + days * 86400
-    await add_reminder(uid, front, back, due, days)
-    await interaction.response.send_message(
-        f"⏰ Reminder set: `{front}` — due in **{days}** day(s).",
-        ephemeral=True,
-    )
-
-
-@app_commands.command(name="reminders", description="List your active reminders")
-async def reminders_cmd(self, interaction: discord.User):
-    """Show all active reminder cards for the user."""
-    uid = interaction.user.id
-    reminders = await list_reminders(uid)
-    if not reminders:
-        await interaction.response.send_message(
-            "You have no active reminders.", ephemeral=True
-        )
-        return
-    lines = [f"**Your reminders:**"]
-    for r in reminders:
-        due = time.strftime("%Y-%m-%d", time.gmtime(r["next_due"]))
-        back_part = f" — {r['back']}" if r.get("back") else ""
-        lines.append(f"• **{r['front']}** (due {due}){back_part}")
-    await interaction.response.send_message("\n".join(lines), ephemeral=True)
-
-
 async def setup(bot):
     """Add the RemindersCog to the bot."""
-    from bot import commands as cmds_mod
-
-    await bot.add_cog(CommandsCog(bot))  # will be wired properly
+    await bot.add_cog(RemindersCog(bot))
