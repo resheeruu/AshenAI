@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS feedback(
   text TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS notes( id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL );
 CREATE TABLE IF NOT EXISTS answer_meta(
   message_id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL,
@@ -192,10 +193,10 @@ async def init() -> None:
     _add_column("guild_settings", "catchup_enabled", "INTEGER NOT NULL DEFAULT 0")
     _add_column("users", "retention_days", "INTEGER NOT NULL DEFAULT 30")
     _add_column("users", "monthly_token_budget", "INTEGER")
+    _add_column("users", "use_notes", "TEXT")
     _add_column("users", "reply_length", "TEXT")
-    _add_column("users", "reply_language", "TEXT")
-    _add_column("users", "use_notes", "INTEGER NOT NULL DEFAULT 0")
     _add_column("users", "personality_custom", "INTEGER NOT NULL DEFAULT 0")
+    _add_column("users", "reply_language", "TEXT")
     _add_column("guild_settings", "default_personality", "TEXT")
     _add_column("usage", "guild_id", "INTEGER")
     _add_column("user_keys", "last_used", "INTEGER")
