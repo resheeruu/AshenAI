@@ -23,9 +23,7 @@ class ProfilesCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(
-        name="profile", description="Switch or list your saved profiles"
-    )
+    @app_commands.command(description="Switch or list your saved profiles")
     @app_commands.describe(action="use: switch to a profile, list: show your profiles")
     async def profile_cmd(
         self, interaction: discord.Interaction, action: str, name: str | None = None
@@ -81,7 +79,7 @@ class ProfilesCog(commands.Cog):
             ephemeral=True,
         )
 
-    @app_commands.command(name="profile", description="Create a new profile")
+    @app_commands.command(name="profile_create", description="Create a new profile")
     @app_commands.describe(
         name="Profile name",
         provider="Provider name",
