@@ -6,9 +6,12 @@ import time
 import io
 
 import discord
-from discord import app_commands, ui
+from discord import app_commands
+from discord import ui
+from discord.ext import commands
 
-from core import db, chat, limits
+from core import db, limits
+from bot import chat
 
 log = logging.getLogger("ashen.privacy")
 

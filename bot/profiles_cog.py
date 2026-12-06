@@ -8,8 +8,11 @@ import logging
 
 import discord
 from discord import app_commands
+from discord.ext import commands
 
-from core import db, chat, limits, scope_for, personalities
+from core import db, limits, personalities
+from bot.commands import scope_for
+from bot import chat
 
 log = logging.getLogger("ashen.profiles")
 
