@@ -7,7 +7,7 @@ See guide §3: C5 Reminders.
 import asyncio
 import logging
 import time
-from typing import Optional
+from typing import Any, Optional
 
 import discord
 from discord import app_commands
@@ -119,7 +119,7 @@ async def list_reminders(user_id: int) -> list[dict]:
 )
 async def remind_cmd(
     self,
-    interaction: discord.Interaction,
+    interaction: discord.User,
     front: str,
     back: str | None = None,
     days: app_commands.Range[int, 1, 365] = 7,
@@ -135,7 +135,7 @@ async def remind_cmd(
 
 
 @app_commands.command(name="reminders", description="List your active reminders")
-async def reminders_cmd(self, interaction: discord.Interaction):
+async def reminders_cmd(self, interaction: discord.User):
     """Show all active reminder cards for the user."""
     uid = interaction.user.id
     reminders = await list_reminders(uid)
