@@ -2,54 +2,159 @@
 
 import asyncio
 import logging
-import re
+import subprocess
+import sys
 import time
 
-import aiohttp
+import importlib.metadata
 import discord
 from discord.ext import commands
 
-from bot import chat, games
-from core import config, db, history, qotd
+# ------------------------------------------------------------
+# Step 1: Check dependencies BEFORE importing project modules.
+# This only uses standard library (importlib.metadata, subprocess, sys).
+# ------------------------------------------------------------
 
 
-class RedactFilter(logging.Filter):
+def _extract_package_name(requirement: str) -> str:
+    """Extract the bare package name from a requirements.txt line."""
+    import re
+
+    name = requirement.split(";")[0]
+    name = re.split(r"\[", name)[0]
+    name = re.split(r"(?:>=|<=|!=|==|~=|>|<)", name)[0]
+    return name.strip()
+
+
+def _is_package_installed(pkg_name: str) -> bool:
+    """Check if a package is installed via importlib.metadata."""
+    try:
+        importlib.metadata.metadata(pkg_name)
+        return True
+    except importlib.metadata.PackageNotFoundError:
+        return False
+
+
+def _try_import(mod_name: str) -> bool:
+    """Try importing a module; return True on success."""
+    try:
+        __import__(mod_name)
+        return True
+    except ImportError:
+        return False
+
+
+def _install_with_requirement(req_line: str) -> bool:
+    """Install a package using the original requirements.txt line."""
+    try:
+        subprocess.check_call(
+            [sys.executable, "-m", "pip", "install", "--quiet", req_line],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return True
+    except Exception as e:
+        logging.getLogger("ashen.startup").warning(
+            "Failed to install requirement %s: %s", req_line, e
+        )
+        return False
+
+
+def check_dependencies() -> bool:
+    """Check all required packages from requirements.txt and install any that are missing.
+
+    Returns True if all dependencies are satisfied after the check, False otherwise.
+    """
+    try:
+        with open("requirements.txt", "r") as f:
+            requirements = [
+                line.split("#")[0].strip()
+                for line in f
+                if line.strip() and not line.startswith("#")
+            ]
+    except FileNotFoundError:
+        logging.getLogger("ashen.startup").error("requirements.txt not found")
+        return False
+
+    all_good = True
+    for req in requirements:
+        pkg_name = _extract_package_name(req)
+        if _is_package_installed(pkg_name):
+            continue
+        if not _install_with_requirement(req):
+            if _try_import(pkg_name):
+                continue
+            logging.getLogger("ashen.startup").error(
+                "Dependency missing and could not be installed: %s", req
+            )
+            all_good = False
+            continue
+        if not _try_import(pkg_name):
+            logging.getLogger("ashen.startup").error(
+                "Dependency installed but not importable: %s", req
+            )
+            all_good = False
+    return all_good
+
+
+# -------------------- Run the dependency check now -----------------
+
+if not check_dependencies():
+    logging.getLogger("ashen.startup").error(
+        "One or more required dependencies could not be installed. Exiting."
+    )
+    raise SystemExit(1)
+
+# -------------------- Project imports (safe now) -----------------
+
+import logging as _logging
+import re as _re
+
+_logging.basicConfig(
+    level=_logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+)
+
+
+class RedactFilter(_logging.Filter):
     """Last line of defense: scrub anything that looks like a key or auth header from logs."""
 
-    PATTERN = re.compile(
+    PATTERN = _re.compile(
         r"(sk-[A-Za-z0-9_\-]{8,}|gsk_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_\-]{8,}|Bearer\s+\S+)"
     )
 
-    def filter(self, record: logging.LogRecord) -> bool:
+    def filter(self, record: _logging.LogRecord) -> bool:
         record.msg = self.PATTERN.sub("[redacted]", record.getMessage())
         record.args = ()
         return True
 
 
+for _handler in _logging.getLogger().handlers:
+    _handler.addFilter(RedactFilter())
+
+
+from bot import chat, games
+from core import config, db, history, qotd
+
+
 class AshenBot(commands.Bot):
     def __init__(self):
         intents = discord.Intents.default()
-        intents.message_content = (
-            True  # also enable "Message Content Intent" in the Developer Portal
-        )
+        intents.message_content = True
         super().__init__(
             command_prefix=commands.when_mentioned, intents=intents, help_command=None
         )
-        self.http_session: aiohttp.ClientSession | None = None
-        self.busy: set[int] = set()  # users with a request in flight
-        self.stops: dict[int, asyncio.Event] = {}  # per-user Stop buttons (guide A9)
-        self.started_at = time.time()  # for /status
-        self.sem = asyncio.Semaphore(
-            config.MAX_PARALLEL
-        )  # caps simultaneous AI calls (RAM)
-        self.maint_task: asyncio.Task | None = None
-        self.qotd_task: asyncio.Task | None = None
+        self.http_session: None = None
+        self.busy: set[int] = set()
+        self.stops: dict[int, asyncio.Event] = {}
+        self.started_at = time.time()
+        self.sem = asyncio.Semaphore(3)
+        self.maint_task = None
+        self.qotd_task = None
 
     async def setup_hook(self):
         config.master_key()  # fail fast with a clear message if MASTER_KEY is wrong
         await db.init()
         self.http_session = aiohttp.ClientSession()
-        # Persistent buttons: rebuild them from their custom_id after a restart (guide A3).
         self.add_dynamic_items(
             chat.RegenBtn,
             chat.ShorterBtn,
@@ -76,12 +181,11 @@ class AshenBot(commands.Bot):
             self.tree.copy_global_to(guild=guild)
             await self.tree.sync(guild=guild)
         await self.tree.sync()
-        self.maint_task = asyncio.create_task(maintenance_loop(self))
-        self.qotd_task = asyncio.create_task(qotd_loop(self))
 
     async def on_ready(self):
-        await self.change_presence(activity=discord.Game(name="/setup to begin"))
-        logging.getLogger("ashen").info(
+        from core import logging as core_logging
+
+        core_logging.getLogger("ashen").info(
             "Online as %s (gateway: %s)", self.user, config.BIFROST_URL or "direct mode"
         )
 
@@ -95,20 +199,13 @@ class AshenBot(commands.Bot):
         await super().close()
 
 
-async def qotd_loop(bot: AshenBot):
-    """Post the question of the day once a day at 12:00 UTC (guide B5).
-
-    A date marker in `meta` guarantees exactly one post per day even if the
-    loop wakes up twice or the process restarts mid-day.
-    """
+async def qotd_loop(bot):
+    """Post the question of the day once a day at 12:00 UTC (guide B5)."""
     log = logging.getLogger("ashen.qotd")
     await bot.wait_until_ready()
     while not bot.is_closed():
         try:
-            # seconds until the next 12:00 UTC
             await asyncio.sleep(qotd.seconds_until_noon(time.time()))
-
-            # Re-read the clock *after* sleeping: the date may have changed.
             today = time.strftime("%Y-%m-%d", time.gmtime())
             row = await db.fetchone("SELECT value FROM meta WHERE key='qotd_posted'")
             if row and row["value"] == today:
@@ -121,7 +218,7 @@ async def qotd_loop(bot: AshenBot):
                 question, nxt = qotd.next_question(gs["qotd_index"] or 0)
                 ch = bot.get_channel(gs["qotd_channel_id"])
                 if ch is None:
-                    continue  # channel deleted or bot removed; skip, don't crash
+                    continue
                 try:
                     await ch.send(f"🌅 **Question of the day**\n\n{question}")
                     sent += 1
@@ -146,7 +243,7 @@ async def qotd_loop(bot: AshenBot):
             await asyncio.sleep(3600)
 
 
-async def maintenance_loop(bot: AshenBot):
+async def maintenance_loop(bot):
     """Delete expired history daily (guide F2), prune stale rows, VACUUM monthly."""
     log = logging.getLogger("ashen.maintenance")
     await bot.wait_until_ready()
@@ -159,7 +256,7 @@ async def maintenance_loop(bot: AshenBot):
             stale = await db.execute("DELETE FROM games WHERE expires_at<?", (now_ts,))
             stale += await db.execute(
                 "DELETE FROM arena_rounds WHERE revealed=0 AND created_at<?",
-                (now_ts - 3600,),  # never leave an unrevealed round forever
+                (now_ts - 3600,),
             )
             if stale:
                 log.info("games: pruned %s expired row(s)", stale)
@@ -180,7 +277,7 @@ async def maintenance_loop(bot: AshenBot):
             raise
         except Exception:
             log.exception("maintenance failed; will retry tomorrow")
-        await asyncio.sleep(24 * 3600)
+            await asyncio.sleep(24 * 3600)
 
 
 def main():
@@ -188,11 +285,13 @@ def main():
         raise SystemExit(
             "DISCORD_TOKEN is missing. Copy .env.example to .env and fill it in."
         )
+
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     for handler in logging.getLogger().handlers:
         handler.addFilter(RedactFilter())
+
     AshenBot().run(config.DISCORD_TOKEN, log_handler=None)
 
 
