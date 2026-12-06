@@ -7,8 +7,13 @@ import re
 
 import discord
 from discord import app_commands
+from discord.ext import commands
 
-from core import db, gateway, personalities, chat, limits, scope_for
+import core.trivia as trivia
+
+from core import db, gateway, personalities, limits
+from bot.commands import scope_for
+from bot import chat
 from core.trivia import parse_question, PROMPT as TRIAL_PROMPT
 
 log = logging.getLogger("ashen.quiz")
@@ -98,25 +103,25 @@ class QuizView(discord.ui.View):
         self.letters = letters
         self.answered = False
 
-    @discord.ui.button(label=letters[0], style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="A", style=discord.ButtonStyle.secondary)
     async def option_a(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
         await self._answer(interaction, 0)
 
-    @discord.ui.button(label=letters[1], style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="B", style=discord.ButtonStyle.secondary)
     async def option_b(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
         await self._answer(interaction, 1)
 
-    @discord.ui.button(label=letters[2], style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="C", style=discord.ButtonStyle.secondary)
     async def option_c(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
         await self._answer(interaction, 2)
 
-    @discord.ui.button(label=letters[3], style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="D", style=discord.ButtonStyle.secondary)
     async def option_d(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
