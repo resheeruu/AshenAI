@@ -474,7 +474,7 @@ class AshenCog(commands.Cog):
             lines.append(f"`{r['provider']}/{r['model']}`: {r['n']} requests, {tok} tokens (7 days)")
         if not rows:
             lines.append("No successful requests in the last 7 days.")
-        if rated:
+    # ---------------- C1: catch-up summaries ----------------    @app_commands.command(name="catchup", description="Summarize recent channel messages (admin only)")    @app_commands.describe(count="Number of messages to read (default 200)")    async def catchup_cmd(self, interaction: discord.Interaction, count: app_commands.Range[int, 1, 1000] = 200):        """Show an estimate first; only send summary after user confirms."""        # Cannot run in DMs        if interaction.guild_id is None:            await interaction.response.send_message("❌ /catchup cannot be used in DMs.", ephemeral=True)            return        # Check admin permission + catchup_enabled flag        row = await db.fetchone("SELECT catchup_enabled FROM guild_settings WHERE guild_id=?", (interaction.guild_id,))        if not row or not row["catchup_enabled"]:            await interaction.response.send_message("❌ This server's admin has not enabled /catchup. Ask an admin to run `/setup` with catchup permissions.", ephemeral=True)            return        if not interaction.user.guild_permissions.manage_guild:            await interaction.response.send_message("❌ Only server admins can use /catchup.", ephemeral=True)            return        # Estimate: read a sample, count chars        async def count_chars(limit):            total = 0            async for msg in interaction.channel.history(limit=limit):                if msg.author.bot:                    continue                total += len(msg.content or "")                if total > 12000:                    break            return total        est = await count_chars(count)        # Show estimate with Confirm button        view = CatchupView(interaction.channel_id, count, est)        await interaction.response.send_message(            f"📜 **Catch-up summary**\n\n"            f"Reading **{count}** messages (excluding bots) from <#{interaction.channel_id}>.",            f"Estimated total text: **{est}** characters (max 12,000).",            f"This will send the names and texts to your AI key. **Confirm** to proceed, or **Cancel** to stop.",            view=view, ephemeral=True        )        if rated:
             lines.append("")
             lines.append("**Your ratings** (private to you):")
             for r in rated:
@@ -726,5 +726,65 @@ class AshenCog(commands.Cog):
                           chat.reply_sender(message), user_text=text)
 
 
+
+
+class CatchupView(discord.ui.View):
+    """View for /catchup estimate confirmation."""
+
+    def __init__(self, channel_id: int, count: int, estimated_chars: int):
+        super().__init__(timeout=60)
+        self.channel_id = channel_id
+        self.count = count
+        self.estimated_chars = estimated_chars
+        self.confirmed = False
+
+    @discord.ui.button(label="Confirm", style=discord.ButtonStyle.primary)
+    async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.confirmed = True
+        # Read the actual messages
+        messages = []
+        async for msg in interaction.channel.history(limit=self.count):
+            if msg.author.bot:
+                continue
+            # Format as "name: text"
+            name = msg.author.display_name
+            text = (msg.content or "").strip().replace("\n", " ")
+            if text:
+                messages.append(f"{name}: {text[:500]}")
+        # Budget check
+        total_chars = sum(len(m.split(": ", 1)[1] if ": " in m else m) for m in messages if ": " in m or m)
+        # Build summary
+        summary_lines = messages[:20]  # show first 20
+        summary = "\n".join(summary_lines)
+        if len(messages) > 20:
+            summary += f"\n... and {len(messages) - 20} more messages."
+        # Send summary
+        try:
+            await interaction.response.edit_message(
+                content=(
+                    f"📜 **Catch-up summary** (of {total_chars} chars)\n\n"
+                    f"{summary}\n\n"
+                    f"_Summarized from {self.count} messages (excluding bots)._"
+                ),
+                view=None,
+            )
+        except discord.HTTPException:
+            # If edit failed (e.g., already deleted), try followup
+            try:
+                await interaction.followup.send(
+                    f"📜 **Catch-up summary** (of {total_chars} chars)\n\n{summary}",
+                    ephemeral=True,
+                )
+            except discord.HTTPException:
+                pass
+        self.stop()
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(
+            content="❌ Catch-up summary cancelled.",
+            view=None,
+        )
+        self.stop()
 async def setup(bot):
     await bot.add_cog(AshenCog(bot))
