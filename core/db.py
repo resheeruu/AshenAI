@@ -92,6 +92,72 @@ CREATE TABLE IF NOT EXISTS answer_meta(
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_answer_meta ON answer_meta(user_id, created_at);
+CREATE TABLE IF NOT EXISTS shared_characters(
+  code TEXT PRIMARY KEY,
+  owner_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  prompt TEXT NOT NULL,
+  avatar_url TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  installs INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS character_reports(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL,
+  reporter_id INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS guild_lore(
+  guild_id INTEGER PRIMARY KEY,
+  text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS channel_personas(
+  channel_id INTEGER PRIMARY KEY,
+  text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS arena_votes(
+  round_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  choice TEXT NOT NULL,
+  PRIMARY KEY(round_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS arena_rounds(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id INTEGER NOT NULL,
+  channel_id INTEGER NOT NULL,
+  question TEXT NOT NULL,
+  a_provider TEXT, a_model TEXT, a_text TEXT,
+  b_provider TEXT, b_model TEXT, b_text TEXT,
+  started_by INTEGER NOT NULL,
+  votes_needed INTEGER NOT NULL DEFAULT 3,
+  revealed INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS arena_scores(
+  guild_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  wins INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(guild_id, provider, model)
+);
+CREATE TABLE IF NOT EXISTS scores(
+  guild_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  game TEXT NOT NULL,
+  points INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(guild_id, user_id, game)
+);
+CREATE TABLE IF NOT EXISTS games(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel_id INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  state_json TEXT NOT NULL,
+  started_by INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS meta(
   key TEXT PRIMARY KEY,
   value TEXT
@@ -129,6 +195,8 @@ async def init() -> None:
     _add_column("users", "reply_length", "TEXT")
     _add_column("users", "reply_language", "TEXT")
     _add_column("users", "use_notes", "INTEGER NOT NULL DEFAULT 0")
+    _add_column("users", "personality_custom", "INTEGER NOT NULL DEFAULT 0")
+    _add_column("guild_settings", "default_personality", "TEXT")
     _add_column("usage", "guild_id", "INTEGER")
     _add_column("user_keys", "last_used", "INTEGER")
     _add_column("user_keys", "last_error", "TEXT")
@@ -148,6 +216,12 @@ def _run(sql: str, params: tuple):
     return cur.rowcount
 
 
+def _run_id(sql: str, params: tuple) -> int:
+    cur = _conn.execute(sql, params)
+    _conn.commit()
+    return cur.lastrowid
+
+
 def _one(sql: str, params: tuple):
     return _conn.execute(sql, params).fetchone()
 
@@ -159,6 +233,12 @@ def _all(sql: str, params: tuple):
 async def execute(sql: str, params: tuple = ()) -> int:
     async with _lock:
         return await asyncio.to_thread(_run, sql, params)
+
+
+async def insert_id(sql: str, params: tuple = ()) -> int:
+    """Run an INSERT and return the new row's INTEGER PRIMARY KEY."""
+    async with _lock:
+        return await asyncio.to_thread(_run_id, sql, params)
 
 
 async def fetchone(sql: str, params: tuple = ()):

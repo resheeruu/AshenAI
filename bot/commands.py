@@ -274,11 +274,16 @@ class AshenCog(commands.Cog):
             await interaction.response.send_message("For 'custom' also fill in `custom_text`.", ephemeral=True)
             return
         await db.execute(
-            "INSERT INTO users(user_id, personality, custom_prompt, created_at) VALUES(?,?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET personality=excluded.personality, custom_prompt=excluded.custom_prompt",
+            "INSERT INTO users(user_id, personality, custom_prompt, personality_custom, created_at) "
+            "VALUES(?,?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET "
+            "personality=excluded.personality, custom_prompt=excluded.custom_prompt, "
+            "personality_custom=1",
             (interaction.user.id, preset.value, custom_text, int(time.time())),
         )
-        await interaction.response.send_message(f"Personality set to **{preset.value}**.", ephemeral=True)
+        await interaction.response.send_message(
+            f"Personality set to **{preset.value}**. This overrides any server default personality.",
+            ephemeral=True,
+        )
 
     @app_commands.command(name="retention", description="How long to keep your chat history (auto-deleted daily)")
     @app_commands.choices(days=RETENTION_CHOICES)
@@ -497,80 +502,6 @@ class AshenCog(commands.Cog):
             file=discord.File(io.BytesIO(data), filename="ashenai-chat.md"),
             ephemeral=True,
         )
-
-    # ----- characters -----
-
-    character = app_commands.Group(name="character", description="Create characters that speak with their own name")
-
-    @character.command(name="create", description="Create a character")
-    @app_commands.describe(name="Display name", prompt="Who they are and how they talk",
-                           avatar_url="Optional https:// image link")
-    async def character_create(
-        self, interaction: discord.Interaction, name: app_commands.Range[str, 1, 32],
-        prompt: app_commands.Range[str, 10, 1500], avatar_url: Optional[str] = None,
-    ):
-        if avatar_url and not avatar_url.startswith("https://"):
-            await interaction.response.send_message("Avatar must be an https:// link.", ephemeral=True)
-            return
-        count = await db.fetchone("SELECT COUNT(*) AS n FROM characters WHERE owner_id=?", (interaction.user.id,))
-        if count["n"] >= 10:
-            await interaction.response.send_message("You can have up to 10 characters. Delete one first.", ephemeral=True)
-            return
-        try:
-            await db.execute(
-                "INSERT INTO characters(owner_id, name, prompt, avatar_url) VALUES(?,?,?,?)",
-                (interaction.user.id, name.strip(), prompt.strip(), avatar_url),
-            )
-        except Exception:
-            await interaction.response.send_message("You already have a character with that name.", ephemeral=True)
-            return
-        await interaction.response.send_message(f"✅ **{name.strip()}** created. Use `/character say`.", ephemeral=True)
-
-    @character.command(name="list", description="List your characters")
-    async def character_list(self, interaction: discord.Interaction):
-        rows = await db.fetchall("SELECT name FROM characters WHERE owner_id=? ORDER BY name", (interaction.user.id,))
-        text = ", ".join(f"**{r['name']}**" for r in rows) or "None yet. Use `/character create`."
-        await interaction.response.send_message(text, ephemeral=True)
-
-    @character.command(name="delete", description="Delete a character")
-    async def character_delete(self, interaction: discord.Interaction, name: str):
-        n = await db.execute("DELETE FROM characters WHERE owner_id=? AND name=?", (interaction.user.id, name.strip()))
-        await interaction.response.send_message("Deleted." if n else "No character with that name.", ephemeral=True)
-
-    @character.command(name="say", description="Talk to a character; they answer in this channel")
-    async def character_say(self, interaction: discord.Interaction, name: str, message: app_commands.Range[str, 1, 2000]):
-        if not await self.allowed_here(interaction):
-            return
-        uid = interaction.user.id
-        row = await db.fetchone(
-            "SELECT id, name, prompt, avatar_url FROM characters WHERE owner_id=? AND name=?", (uid, name.strip())
-        )
-        if not row:
-            await interaction.response.send_message("No character with that name. See `/character list`.", ephemeral=True)
-            return
-        await interaction.response.defer()
-        await interaction.followup.send(f"💬 **{interaction.user.display_name}:** {message}")
-        system = row["prompt"] + "\nStay in character. Keep replies under 1500 characters."
-        try:
-            text = await chat.simple_reply(self.bot, uid, f"char:{interaction.channel_id}:{row['id']}", message, system)
-            channel = interaction.channel
-            target = channel.parent if isinstance(channel, discord.Thread) else channel
-            hook = None
-            for h in await target.webhooks():
-                if h.token and h.user and h.user.id == self.bot.user.id:
-                    hook = h
-                    break
-            if hook is None:
-                hook = await target.create_webhook(name="AshenAI Characters")
-            kw = {"thread": channel} if isinstance(channel, discord.Thread) else {}
-            for i in range(0, len(text), 1900):
-                await hook.send(text[i:i + 1900], username=row["name"], avatar_url=row["avatar_url"] or discord.utils.MISSING, **kw)
-        except chat.UserError as e:
-            await interaction.followup.send(f"⚠️ {e}", ephemeral=True)
-        except gateway.GatewayError as e:
-            await interaction.followup.send(f"❌ {e.user_message}", ephemeral=True)
-        except (discord.Forbidden, AttributeError):
-            await interaction.followup.send("I need the **Manage Webhooks** permission in a normal text channel.", ephemeral=True)
 
     # ----- server settings -----
 

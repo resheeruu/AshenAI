@@ -104,6 +104,50 @@ async def keyguard_enabled(guild_id: int) -> bool:
     return bool(row and row["keyguard"])
 
 
+async def build_system(bot, user_id: int, scope: str, setup: dict) -> tuple[str, bool]:
+    """Work out the system prompt for one message. Precedence, documented:
+
+    1. A channel persona set by an admin wins for that channel (D3).
+    2. Otherwise the user's own personality, once they have chosen one (D1).
+    3. Otherwise this server's default personality, if an admin set one (D1).
+    4. Server lore (B6) is always appended when the server has some.
+
+    Returns (system_prompt, has_lore).
+    """
+    system = setup["system"]
+    channel_id = int(scope.split(":", 1)[1]) if scope.startswith("ch:") else None
+    guild_id = None
+    if channel_id is not None:
+        ch = bot.get_channel(channel_id)
+        guild_id = getattr(ch, "guild_id", None)
+
+    chosen = False
+    if channel_id is not None:
+        row = await db.fetchone("SELECT text FROM channel_personas WHERE channel_id=?", (channel_id,))
+        if row and row["text"].strip():
+            persona = row["text"].strip()
+            system = personalities.get(persona, persona)  # preset name or raw text
+            chosen = True
+    if not chosen:
+        urow = await db.fetchone("SELECT personality_custom FROM users WHERE user_id=?", (user_id,))
+        if guild_id and not (urow and urow["personality_custom"]):
+            grow = await db.fetchone(
+                "SELECT default_personality FROM guild_settings WHERE guild_id=?", (guild_id,)
+            )
+            if grow and grow["default_personality"]:
+                default = grow["default_personality"].strip()
+                system = personalities.get(default, default)
+
+    has_lore = False
+    if guild_id:
+        lrow = await db.fetchone("SELECT text FROM guild_lore WHERE guild_id=?", (guild_id,))
+        if lrow and lrow["text"].strip():
+            system = (f"{system}\n\nServer context (always apply, the admins asked for this):\n"
+                      f"{lrow['text'].strip()}")
+            has_lore = True
+    return system, has_lore
+
+
 # ---------- streaming to Discord ----------
 
 async def stream_to_discord(first, send, agen, footer: str, view, stop: asyncio.Event | None = None):
@@ -185,6 +229,7 @@ async def _answer(bot, user_id, scope, send, user_text, regenerate, one_shot, th
         await send(f"⚠️ {e}", ephemeral=True)
         return
 
+    setup["system"], has_lore = await build_system(bot, user_id, scope, setup)
     provider, model, key = setup["provider"], setup["model"], setup["key"]
     added_user = False
     if one_shot:
@@ -204,6 +249,8 @@ async def _answer(bot, user_id, scope, send, user_text, regenerate, one_shot, th
     if thinking is None:
         thinking = await send("💭 Thinking…")
     footer = f"\n-# {provider}/{model}"
+    if has_lore:
+        footer += "\n-# 📜 this server has custom instructions"
     warning = await limits.warning(user_id)
     if warning:
         footer += f"\n-# {warning}"
