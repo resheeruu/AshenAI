@@ -69,6 +69,7 @@ class AshenBot(commands.Bot):
         await self.load_extension("bot.code_helper")
         await self.load_extension("bot.notes")
         await self.load_extension("bot.style")
+        await self.load_extension("bot.profiles")
         if config.DEV_GUILD_ID:
             guild = discord.Object(id=config.DEV_GUILD_ID)
             self.tree.copy_global_to(guild=guild)
