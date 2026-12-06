@@ -5,6 +5,7 @@ import base64
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -14,7 +15,7 @@ os.environ["DB_PATH"] = os.path.join(_tmp, "test.db")
 os.environ["MASTER_KEY"] = base64.b64encode(os.urandom(32)).decode()
 os.environ["DAILY_REQUEST_CAP"] = "3"
 
-from core import charts, config, db, history, insights, keyguard, limits, personalities, vault  # noqa: E402
+from core import charts, config, db, history, insights, keyguard, limits, models, personalities, vault  # noqa: E402
 from core.splitter import split_message  # noqa: E402
 from core.sse import AnthropicParser, parse_openai_line  # noqa: E402
 
@@ -386,6 +387,266 @@ class StreamWiringTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(usage, (11, 22))
         self.assertEqual(len(msgs), 1)
         self.assertEqual(msgs[0].content, text + footer)
+
+
+class ModelCatalogTests(unittest.IsolatedAsyncioTestCase):
+    """A4: /model autocomplete catalog."""
+
+    async def test_search_filters_case_insensitive(self):
+        names = models.search("openai", "GPT-4O")
+        self.assertIn("gpt-4o", names)
+        self.assertTrue(all("gpt-4o" in n.lower() for n in names))
+
+    def test_favorites_come_first(self):
+        names = models.search("openai", "", ["my-favorite-model"])
+        self.assertEqual(names[0], "my-favorite-model")
+
+    def test_dedupe_and_limit(self):
+        names = models.search("groq", "", ["llama-3.3-70b-versatile"], limit=3)
+        self.assertEqual(names, list(dict.fromkeys(names)))
+        self.assertLessEqual(len(names), 3)
+        self.assertEqual(names[0], "llama-3.3-70b-versatile")  # favorite not duplicated
+
+    def test_unknown_provider_returns_only_extra(self):
+        self.assertEqual(models.search("nope-provider", "", ["x-model"]), ["x-model"])
+
+    def test_every_listed_provider_has_a_catalog(self):
+        from core import gateway
+        for p in gateway.PROVIDERS:
+            self.assertTrue(models.catalog(p), f"no catalog for {p}")
+
+    async def test_favorites_read_from_db(self):
+        await db.init()
+        try:
+            await db.execute(
+                "INSERT INTO favorite_models(user_id, provider, model) VALUES(?,?,?)",
+                (881, "openai", "gpt-4o-mini"),
+            )
+            favs = await models.favorites(881, "openai")
+            self.assertEqual(favs, ["gpt-4o-mini"])
+            self.assertEqual(await models.favorites(881, "groq"), [])
+        finally:
+            db.close()
+
+
+class BudgetTests(unittest.IsolatedAsyncioTestCase):
+    """F4: monthly token budget warns at 80%, stops at 100%."""
+
+    async def asyncSetUp(self):
+        await db.init()
+
+    async def asyncTearDown(self):
+        db.close()
+
+    async def _set_budget(self, uid: int, budget: int) -> None:
+        await db.execute(
+            "INSERT INTO users(user_id, monthly_token_budget, created_at) VALUES(?,?,0) "
+            "ON CONFLICT(user_id) DO UPDATE SET monthly_token_budget=excluded.monthly_token_budget",
+            (uid, budget),
+        )
+
+    async def _spend(self, uid: int, tokens: int, created_at: int | None = None) -> None:
+        await db.execute(
+            "INSERT INTO usage(user_id, provider, model, input_tokens, output_tokens, status, created_at) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (uid, "openai", "m", tokens, 0, "success", created_at or int(time.time())),
+        )
+
+    async def test_no_budget_means_no_warning(self):
+        self.assertIsNone(await limits.warning(501))
+        blocked, warn = await limits.budget_state(501)
+        self.assertIsNone(blocked)
+        self.assertIsNone(warn)
+
+    async def test_warns_at_80_and_stops_at_100(self):
+        uid = 502
+        await self._set_budget(uid, 1000)
+        await self._spend(uid, 850)
+        blocked, warn = await limits.budget_state(uid)
+        self.assertIsNone(blocked)
+        self.assertIn("850", warn)
+        self.assertIn("1,000", warn)
+        await self._spend(uid, 150)  # now exactly 1000
+        blocked, warn = await limits.budget_state(uid)
+        self.assertIn("budget reached", blocked)
+        self.assertIsNone(warn)
+
+    async def test_month_tokens_counts_only_this_month(self):
+        uid = 503
+        await self._spend(uid, 999, created_at=limits.month_start() - 10)
+        await self._spend(uid, 10)
+        self.assertEqual(await limits.month_tokens(uid), 10)
+
+    async def test_check_blocks_on_budget(self):
+        uid = 504
+        await self._set_budget(uid, 100)
+        await self._spend(uid, 150)
+        self.assertIn("budget reached", await limits.check(uid))
+
+
+class ExportTests(unittest.IsolatedAsyncioTestCase):
+    """A6: /export Markdown file."""
+
+    async def asyncSetUp(self):
+        await db.init()
+
+    async def asyncTearDown(self):
+        db.close()
+
+    async def test_export_formats_both_roles(self):
+        await history.add(601, "ch:7", "user", "Hello there")
+        await history.add(601, "ch:7", "assistant", "Hi!")
+        text = await history.export_markdown(601, "ch:7")
+        self.assertIn("**You:**", text)
+        self.assertIn("**AI:**", text)
+        self.assertIn("Hello there", text)
+        self.assertIn("Hi!", text)
+        self.assertLess(text.index("Hello there"), text.index("Hi!"))  # oldest first
+
+    async def test_export_empty_scope(self):
+        self.assertEqual(await history.export_markdown(602, "ch:nothing"), "")
+
+
+class RetentionTests(unittest.IsolatedAsyncioTestCase):
+    """F2: /retention and the daily purge."""
+
+    async def asyncSetUp(self):
+        await db.init()
+
+    async def asyncTearDown(self):
+        db.close()
+
+    async def _msg(self, uid: int, content: str, created_at: int) -> None:
+        await db.execute(
+            "INSERT INTO messages(user_id, scope, role, content, created_at) VALUES(?,?,?,?,?)",
+            (uid, "ch:ret", "user", content, created_at),
+        )
+
+    async def test_purge_expired_respects_retention(self):
+        now = int(time.time())
+        await db.execute(
+            "INSERT INTO users(user_id, retention_days, created_at) VALUES(701,7,0) "
+            "ON CONFLICT(user_id) DO UPDATE SET retention_days=7"
+        )
+        await db.execute(
+            "INSERT INTO users(user_id, retention_days, created_at) VALUES(702,0,0) "
+            "ON CONFLICT(user_id) DO UPDATE SET retention_days=0"
+        )
+        old, fresh = now - 10 * 86400, now - 60
+        for uid in (701, 702, 703):  # 703 has no users row at all
+            await self._msg(uid, f"old-{uid}", old)
+            await self._msg(uid, f"fresh-{uid}", fresh)
+        removed = await history.purge_expired(now)
+        self.assertEqual(removed, 1)  # only user 701's old message
+        rows = await db.fetchall(
+            "SELECT user_id, content FROM messages WHERE scope='ch:ret' AND content LIKE 'old-%' "
+            "ORDER BY user_id"
+        )
+        self.assertEqual([r["user_id"] for r in rows], [702, 703])
+
+    async def test_purge_user_now_and_forever(self):
+        now = int(time.time())
+        uid = 704
+        await db.execute(
+            "INSERT INTO users(user_id, retention_days, created_at) VALUES(?,7,0) "
+            "ON CONFLICT(user_id) DO UPDATE SET retention_days=7",
+            (uid,),
+        )
+        await self._msg(uid, "old", now - 30 * 86400)
+        await self._msg(uid, "fresh", now - 60)
+        self.assertEqual(await history.purge_user(uid, now), 1)
+        self.assertEqual(len(await db.fetchall(
+            "SELECT 1 FROM messages WHERE user_id=? AND scope='ch:ret'", (uid,))), 1)
+        # forever: nothing is deleted
+        await db.execute("UPDATE users SET retention_days=0 WHERE user_id=?", (uid,))
+        await self._msg(uid, "ancient", now - 400 * 86400)
+        self.assertEqual(await history.purge_user(uid, now), 0)
+
+
+class RatingTests(unittest.IsolatedAsyncioTestCase):
+    """A7: rating buttons record against the model that wrote the message."""
+
+    async def asyncSetUp(self):
+        await db.init()
+
+    async def asyncTearDown(self):
+        db.close()
+
+    async def test_rate_and_rerate_latest_wins(self):
+        from bot import chat as chat_mod
+        await chat_mod.record_answer_meta(900001, 801, "openai", "gpt-4o-mini")
+        got = await chat_mod.record_rating(801, 900001, 1)
+        self.assertEqual(got, ("openai", "gpt-4o-mini"))
+        await chat_mod.record_rating(801, 900001, -1)
+        rows = await db.fetchall("SELECT rating FROM ratings WHERE user_id=801")
+        self.assertEqual([r["rating"] for r in rows], [-1])
+
+    async def test_rate_unknown_message_is_none(self):
+        from bot import chat as chat_mod
+        self.assertIsNone(await chat_mod.record_rating(802, 999999, 1))
+
+
+class StreamStopTests(unittest.IsolatedAsyncioTestCase):
+    """A9: the Stop button keeps the partial text and closes the HTTP stream."""
+
+    class FakeMsg:
+        def __init__(self, content=None):
+            self.content = content
+            self.view = None
+
+        async def edit(self, content=None, view=None, **kw):
+            if content is not None:
+                self.content = content
+            if view is not None:
+                self.view = view
+            return self
+
+    async def test_stop_keeps_partial_and_closes_stream(self):
+        from bot import chat as chat_mod
+        stop = asyncio.Event()
+        closed = {"done": False}
+
+        async def agen():
+            try:
+                yield "delta", "First part. "
+                stop.set()
+                yield "delta", "never shown"
+                yield "usage", (1, 2)
+            finally:
+                closed["done"] = True
+
+        sent = []
+
+        async def send(content, **kw):
+            m = self.FakeMsg(content)
+            sent.append(m)
+            return m
+
+        first = self.FakeMsg("Thinking...")
+        out, usage, cur = await chat_mod.stream_to_discord(first, send, agen(), "\n-# f", None, stop)
+        self.assertEqual(out, "First part. ")          # partial text kept for history
+        self.assertIsNone(usage)                       # stream cut before usage arrived
+        self.assertTrue(closed["done"])                # the HTTP request was closed
+        self.assertIn("*(stopped)*", cur.content)
+        self.assertIn("First part.", cur.content)
+
+    async def test_no_stop_marker_when_not_stopped(self):
+        from bot import chat as chat_mod
+
+        async def agen():
+            yield "delta", "All done."
+            yield "usage", (11, 22)
+
+        async def send(content, **kw):
+            return self.FakeMsg(content)
+
+        out, usage, cur = await chat_mod.stream_to_discord(
+            self.FakeMsg("Thinking..."), send, agen(), "\n-# f", None, asyncio.Event()
+        )
+        self.assertEqual(out, "All done.")
+        self.assertEqual(usage, (11, 22))
+        self.assertNotIn("*(stopped)*", cur.content)
+        self.assertTrue(cur.content.endswith("\n-# f"))
 
 
 if __name__ == "__main__":

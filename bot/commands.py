@@ -1,15 +1,17 @@
 """All slash commands, context-menu actions and the @mention listener."""
 import asyncio
+import io
 import logging
 import time
 from typing import Optional
 
+import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from bot import chat
-from core import config, db, gateway, history, insights, keyguard, limits, personalities, vault
+from core import config, db, gateway, history, insights, keyguard, limits, models, personalities, vault
 
 log = logging.getLogger("ashen.commands")
 EMBER = 0xE8590C
@@ -17,6 +19,12 @@ EMBER = 0xE8590C
 PROVIDER_CHOICES = [app_commands.Choice(name=p, value=p) for p in gateway.PROVIDERS]
 PERSONA_CHOICES = [app_commands.Choice(name=k, value=k) for k in personalities.PRESETS] + [
     app_commands.Choice(name="custom", value="custom")
+]
+RETENTION_CHOICES = [
+    app_commands.Choice(name="7 days", value=7),
+    app_commands.Choice(name="30 days", value=30),
+    app_commands.Choice(name="90 days", value=90),
+    app_commands.Choice(name="forever", value=0),
 ]
 
 
@@ -97,6 +105,56 @@ class ProviderPicker(discord.ui.View):
         await interaction.response.send_modal(SetupModal(self.bot, self.select.values[0]))
 
 
+# ---------------- /feedback ----------------
+
+class FeedbackModal(discord.ui.Modal):
+    def __init__(self):
+        super().__init__(title="Feedback (never paste API keys)")
+        self.text = discord.ui.TextInput(
+            label="Suggestion or bug report",
+            style=discord.TextStyle.paragraph,
+            placeholder="What worked, what broke, what you wish it did…",
+            min_length=3, max_length=1000,
+        )
+        self.add_item(self.text)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        uid = interaction.user.id
+        today = await db.fetchone(
+            "SELECT COUNT(*) AS n FROM feedback WHERE user_id=? AND created_at>=?",
+            (uid, limits.day_start()),
+        )
+        if today["n"] >= 5:
+            await interaction.response.send_message(
+                "You've sent 5 feedback messages today. Thanks! More tomorrow.", ephemeral=True
+            )
+            return
+        text = self.text.value.strip()
+        await db.execute(
+            "INSERT INTO feedback(user_id, text, created_at) VALUES(?,?,?)",
+            (uid, text, int(time.time())),
+        )
+        await insights.record_event(uid, "feedback_given")
+        if config.OWNER_ID:
+            try:
+                owner = interaction.client.get_user(config.OWNER_ID)
+                if owner:
+                    await owner.send(f"💬 Feedback from {interaction.user} (`{uid}`):\n{text[:800]}")
+            except discord.HTTPException:
+                pass  # owner has DMs closed; the row is saved either way
+        await interaction.response.send_message(
+            "✅ Thank you! Saved and sent to the bot owner.", ephemeral=True
+        )
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception):
+        log.error("feedback modal failed: %s", type(error).__name__)
+        msg = "Something went wrong and nothing was saved."
+        if interaction.response.is_done():
+            await interaction.followup.send(msg, ephemeral=True)
+        else:
+            await interaction.response.send_message(msg, ephemeral=True)
+
+
 # ---------------- the cog ----------------
 
 class AshenCog(commands.Cog):
@@ -147,12 +205,32 @@ class AshenCog(commands.Cog):
     @app_commands.command(name="model", description="Set the model name to use")
     @app_commands.describe(name="Model name exactly as in your provider's docs")
     async def model_cmd(self, interaction: discord.Interaction, name: app_commands.Range[str, 1, 100]):
+        clean = name.strip()
+        if not clean:
+            await interaction.response.send_message("Give me a model name.", ephemeral=True)
+            return
         await db.execute(
             "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?) "
             "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
-            (interaction.user.id, name.strip(), int(time.time())),
+            (interaction.user.id, clean, int(time.time())),
         )
-        await interaction.response.send_message(f"Model set to **{name.strip()}**.", ephemeral=True)
+        await interaction.response.send_message(f"Model set to **{clean}**.", ephemeral=True)
+
+    @model_cmd.autocomplete("name")
+    async def model_autocomplete(self, interaction: discord.Interaction, current: str):
+        """Real model names for your current provider; favorites first (guide A4)."""
+        uid = interaction.user.id
+        row = await db.fetchone("SELECT provider FROM users WHERE user_id=?", (uid,))
+        provider = row["provider"] if row and row["provider"] else None
+        if not provider:
+            # Informational only: chat still requires /setup before anything works.
+            return [app_commands.Choice(name="Run /setup first to pick a provider",
+                                        value=(current or "gpt-4o-mini")[:100])]
+        favs = await models.favorites(uid, provider)
+        names = models.search(provider, current, favs)
+        # An empty list lets the user type any name -- new models appear before
+        # the catalog does, and typed names are always accepted by /model.
+        return [app_commands.Choice(name=n[:100], value=n[:100]) for n in names[:25]]
 
     @app_commands.command(name="revoke", description="Delete a saved API key")
     @app_commands.choices(provider=PROVIDER_CHOICES)
@@ -176,6 +254,10 @@ class AshenCog(commands.Cog):
             "DELETE FROM usage WHERE user_id=?",
             "DELETE FROM characters WHERE owner_id=?",
             "DELETE FROM events WHERE user_id=?",
+            "DELETE FROM ratings WHERE user_id=?",
+            "DELETE FROM feedback WHERE user_id=?",
+            "DELETE FROM favorite_models WHERE user_id=?",
+            "DELETE FROM answer_meta WHERE user_id=?",
             "DELETE FROM users WHERE user_id=?",
         ):
             await db.execute(sql, (uid,))
@@ -198,6 +280,73 @@ class AshenCog(commands.Cog):
         )
         await interaction.response.send_message(f"Personality set to **{preset.value}**.", ephemeral=True)
 
+    @app_commands.command(name="retention", description="How long to keep your chat history (auto-deleted daily)")
+    @app_commands.choices(days=RETENTION_CHOICES)
+    async def retention_cmd(self, interaction: discord.Interaction, days: app_commands.Choice[int]):
+        uid = interaction.user.id
+        await db.execute(
+            "INSERT INTO users(user_id, retention_days, created_at) VALUES(?,?,?) "
+            "ON CONFLICT(user_id) DO UPDATE SET retention_days=excluded.retention_days",
+            (uid, days.value, int(time.time())),
+        )
+        if days.value == 0:
+            await interaction.response.send_message(
+                "🗄️ Your chat history is now kept forever (until you delete it with `/deletedata`).",
+                ephemeral=True,
+            )
+            return
+        removed = await history.purge_user(uid)
+        await interaction.response.send_message(
+            f"🗄️ History kept for **{days.value} days**, older messages deleted automatically every day. "
+            f"Removed {removed} old message(s) now.",
+            ephemeral=True,
+        )
+
+    @app_commands.command(name="budget", description="Monthly token budget (an estimate) that stops runaway spending")
+    @app_commands.describe(tokens="Tokens per month, e.g. 500000. Leave empty to only show status.",
+                           clear="Remove your budget")
+    async def budget_cmd(
+        self, interaction: discord.Interaction,
+        tokens: Optional[app_commands.Range[int, 1, 1_000_000_000]] = None,
+        clear: Optional[bool] = None,
+    ):
+        uid = interaction.user.id
+        if clear:
+            await db.execute(
+                "INSERT INTO users(user_id, monthly_token_budget, created_at) VALUES(?,NULL,?) "
+                "ON CONFLICT(user_id) DO UPDATE SET monthly_token_budget=NULL",
+                (uid, int(time.time())),
+            )
+            await interaction.response.send_message("Budget removed; only the daily caps apply.", ephemeral=True)
+            return
+        if tokens:
+            await db.execute(
+                "INSERT INTO users(user_id, monthly_token_budget, created_at) VALUES(?,?,?) "
+                "ON CONFLICT(user_id) DO UPDATE SET monthly_token_budget=excluded.monthly_token_budget",
+                (uid, int(tokens), int(time.time())),
+            )
+            await interaction.response.send_message(
+                f"✅ Monthly budget set to **{int(tokens):,} tokens** (estimate). I warn at 80% and stop at 100%. "
+                "Real cost is on your provider's dashboard.",
+                ephemeral=True,
+            )
+            return
+        row = await db.fetchone("SELECT monthly_token_budget FROM users WHERE user_id=?", (uid,))
+        budget = int(row["monthly_token_budget"]) if row and row["monthly_token_budget"] else 0
+        used = await limits.month_tokens(uid)
+        if budget:
+            await interaction.response.send_message(
+                f"**Budget:** {used:,} of ~{budget:,} estimated tokens used this month. "
+                "Use `/budget clear=True` to remove it.",
+                ephemeral=True,
+            )
+        else:
+            await interaction.response.send_message(
+                f"No monthly budget set. This month so far: **{used:,}** estimated tokens. "
+                "Use `/budget tokens=500000` to set one.",
+                ephemeral=True,
+            )
+
     # ----- chatting -----
 
     @app_commands.command(name="ask", description="One-shot question (no memory)")
@@ -213,8 +362,45 @@ class AshenCog(commands.Cog):
         if not await self.allowed_here(interaction):
             return
         await interaction.response.defer()
-        await chat.answer(self.bot, interaction.user.id, scope_for(interaction.channel_id),
-                          chat.followup_sender(interaction), user_text=message)
+        send = chat.followup_sender(interaction)
+        scope = scope_for(interaction.channel_id)
+        thinking = None
+        ch = interaction.channel
+        # A1: in a normal channel with the switch on, continue the chat in a thread.
+        if interaction.guild_id and isinstance(ch, discord.TextChannel) and await self.auto_thread_on(interaction.guild_id):
+            try:
+                thinking = await interaction.followup.send("💭 Thinking…", wait=True)
+                thread = await thinking.create_thread(name=message[:50], auto_archive_duration=1440)
+                scope = scope_for(thread.id)
+
+                async def send(content, ephemeral=False, **kw):  # noqa: F811 - thread wrapper
+                    return await thread.send(content)
+            except discord.HTTPException:
+                # Missing permissions or archived: fall back to the channel, never fail the request.
+                log.info("auto-thread failed in guild %s; replying in channel", interaction.guild_id)
+        await chat.answer(self.bot, interaction.user.id, scope, send, user_text=message, thinking=thinking)
+
+    async def auto_thread_on(self, guild_id: int) -> bool:
+        row = await db.fetchone("SELECT auto_thread FROM guild_settings WHERE guild_id=?", (guild_id,))
+        return bool(row and row["auto_thread"])
+
+    @app_commands.command(name="autothread", description="Admins: open a thread for each /chat so channels stay tidy")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.choices(mode=[app_commands.Choice(name="on", value=1), app_commands.Choice(name="off", value=0)])
+    async def autothread_cmd(self, interaction: discord.Interaction, mode: app_commands.Choice[int]):
+        if not interaction.user.guild_permissions.manage_guild:
+            await interaction.response.send_message("You need the Manage Server permission.", ephemeral=True)
+            return
+        await db.execute(
+            "INSERT INTO guild_settings(guild_id, auto_thread) VALUES(?,?) "
+            "ON CONFLICT(guild_id) DO UPDATE SET auto_thread=excluded.auto_thread",
+            (interaction.guild_id, mode.value),
+        )
+        note = ("✅ Each `/chat` in a normal channel now opens a thread named after your message. "
+                "I need the Create Public Threads permission." if mode.value
+                else "Threads are off; `/chat` answers directly in the channel.")
+        await interaction.response.send_message(note, ephemeral=True)
 
     @app_commands.command(name="reset", description="Forget the conversation in this channel")
     async def reset_cmd(self, interaction: discord.Interaction):
@@ -273,14 +459,44 @@ class AshenCog(commands.Cog):
             "FROM usage WHERE user_id=? AND created_at>=? AND status='success' GROUP BY provider, model "
             "ORDER BY n DESC LIMIT 10", (uid, week),
         )
+        rated = await db.fetchall(
+            "SELECT provider, model, AVG(rating) AS avg, COUNT(*) AS n FROM ratings "
+            "WHERE user_id=? GROUP BY provider, model ORDER BY avg DESC, n DESC LIMIT 5", (uid,),
+        )
         lines = [f"**Today:** {n}/{config.DAILY_REQUEST_CAP} requests, {t:,}/{config.DAILY_TOKEN_CAP:,} tokens", ""]
         for r in rows:
             tok = "n/a" if r["i"] is None and r["o"] is None else f"{(r['i'] or 0) + (r['o'] or 0):,}"
             lines.append(f"`{r['provider']}/{r['model']}`: {r['n']} requests, {tok} tokens (7 days)")
         if not rows:
             lines.append("No successful requests in the last 7 days.")
+        if rated:
+            lines.append("")
+            lines.append("**Your ratings** (private to you):")
+            for r in rated:
+                face = "👍" if r["avg"] > 0 else "👎"
+                lines.append(f"-# {face} `{r['provider']}/{r['model']}`: {r['avg']:+.1f} from {r['n']} rating(s)")
         lines += ["", "-# Tokens are shown only when your provider reports them. Your real bill is on your provider's dashboard."]
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    @app_commands.command(name="export", description="Get a Markdown file of your conversation in this channel")
+    async def export_cmd(self, interaction: discord.Interaction):
+        uid = interaction.user.id
+        scope = scope_for(interaction.channel_id)
+        text = await history.export_markdown(uid, scope)
+        if not text:
+            await interaction.response.send_message(
+                "Nothing to export yet in this channel. Start with `/chat`.", ephemeral=True
+            )
+            return
+        data = text.encode("utf-8")
+        if len(data) > 7_500_000:  # stay well under Discord's upload cap
+            text = text[:7_000_000] + "\n\n(truncated: too large for one file)"
+            data = text.encode("utf-8")
+        await interaction.response.send_message(
+            "📄 Your conversation, yours to keep:",
+            file=discord.File(io.BytesIO(data), filename="ashenai-chat.md"),
+            ephemeral=True,
+        )
 
     # ----- characters -----
 
@@ -454,15 +670,59 @@ class AshenCog(commands.Cog):
     async def on_guild_remove(self, guild: discord.Guild):
         await db.execute("DELETE FROM guild_settings WHERE guild_id=?", (guild.id,))
 
+    # ----- health & feedback (A8) -----
+
+    @app_commands.command(name="status", description="Is the bot and the gateway healthy?")
+    async def status_cmd(self, interaction: discord.Interaction):
+        started = getattr(interaction.client, "started_at", time.time())
+        secs = max(0, int(time.time() - started))
+        days, rem = divmod(secs, 86400)
+        hours, rem = divmod(rem, 3600)
+        mins = divmod(rem, 60)[0]
+        uptime = f"{days}d {hours}h {mins}m" if days else f"{hours}h {mins}m"
+        today = await db.fetchone(
+            "SELECT COUNT(*) AS n, SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS f "
+            "FROM usage WHERE created_at>=?", (limits.day_start(),)
+        )
+        busy = len(getattr(interaction.client, "busy", ()))
+        if config.BIFROST_URL:
+            try:
+                timeout = aiohttp.ClientTimeout(total=3)
+                async with interaction.client.http_session.get(
+                    config.BIFROST_URL + "/v1/models", timeout=timeout
+                ) as resp:
+                    gw = f"Bifrost answering (HTTP {resp.status})"
+            except Exception:
+                gw = ("⚠️ Bifrost is NOT answering. Check it is running, or set "
+                      "BIFROST_URL empty in .env for direct mode.")
+        else:
+            gw = "direct mode (no Bifrost configured)"
+        failed = int(today["f"] or 0)
+        lines = [
+            f"**Uptime:** {uptime}",
+            f"**Requests today:** {today['n']} ({failed} failed)",
+            f"**Replies in flight:** {busy}",
+            f"**Gateway:** {gw}",
+            "",
+            "-# If requests fail but the gateway answers, the problem is usually your API key "
+            "(try `/provider` or `/setup`).",
+        ]
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    @app_commands.command(name="feedback", description="Send a suggestion or bug report to the bot owner")
+    async def feedback_cmd(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(FeedbackModal())
+
     @app_commands.command(name="help", description="What AshenAI can do")
     async def help_cmd(self, interaction: discord.Interaction):
         e = discord.Embed(title="AshenAI", color=EMBER, description=(
             "Free bot. **You bring your own API key** and pay your AI provider directly.\n\n"
             "**Start:** `/setup`\n"
-            "**Talk:** `/chat`, `/ask`, or @mention me. In DMs just type.\n"
+            "**Talk:** `/chat`, `/ask`, or @mention me. In DMs just type. "
+            "Under each answer: Regenerate, Shorter, Continue, 👍/👎, Stop, Delete.\n"
             "**Fun:** `/compare`, `/character create` then `/character say`\n"
-            "**Tune:** `/provider`, `/model`, `/personality`, `/reset`\n"
-            "**Account:** `/usage`, `/revoke`, `/deletedata`\n"
+            "**Tune:** `/provider`, `/model` (with suggestions), `/personality`, `/reset`, `/budget`\n"
+            "**Account:** `/usage`, `/export`, `/retention`, `/status`, `/feedback`, `/revoke`, `/deletedata`\n"
             "**Right-click a message:** Apps > Summarize / Translate\n\n"
             "🔒 Your key is typed in a private window, stored encrypted, never shown again, "
             "and server admins cannot see it."))

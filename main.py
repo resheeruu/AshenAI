@@ -2,12 +2,14 @@
 import asyncio
 import logging
 import re
+import time
 
 import aiohttp
 import discord
 from discord.ext import commands
 
-from core import config, db
+from bot import chat
+from core import config, db, history
 
 
 class RedactFilter(logging.Filter):
@@ -27,18 +29,27 @@ class AshenBot(commands.Bot):
         super().__init__(command_prefix=commands.when_mentioned, intents=intents, help_command=None)
         self.http_session: aiohttp.ClientSession | None = None
         self.busy: set[int] = set()                      # users with a request in flight
+        self.stops: dict[int, asyncio.Event] = {}        # per-user Stop buttons (guide A9)
+        self.started_at = time.time()                    # for /status
         self.sem = asyncio.Semaphore(config.MAX_PARALLEL)  # caps simultaneous AI calls (RAM)
+        self.maint_task: asyncio.Task | None = None
 
     async def setup_hook(self):
         config.master_key()  # fail fast with a clear message if MASTER_KEY is wrong
         await db.init()
         self.http_session = aiohttp.ClientSession()
+        # Persistent buttons: rebuild them from their custom_id after a restart (guide A3).
+        self.add_dynamic_items(
+            chat.RegenBtn, chat.ShorterBtn, chat.MoreBtn, chat.DeleteBtn,
+            chat.RateUpBtn, chat.RateDownBtn, chat.StopBtn,
+        )
         await self.load_extension("bot.commands")
         if config.DEV_GUILD_ID:
             guild = discord.Object(id=config.DEV_GUILD_ID)
             self.tree.copy_global_to(guild=guild)
             await self.tree.sync(guild=guild)
         await self.tree.sync()
+        self.maint_task = asyncio.create_task(maintenance_loop(self))
 
     async def on_ready(self):
         await self.change_presence(activity=discord.Game(name="/setup to begin"))
@@ -46,10 +57,39 @@ class AshenBot(commands.Bot):
                                         config.BIFROST_URL or "direct mode")
 
     async def close(self):
+        if self.maint_task:
+            self.maint_task.cancel()
         if self.http_session:
             await self.http_session.close()
         db.close()
         await super().close()
+
+
+async def maintenance_loop(bot: AshenBot):
+    """Delete expired history daily (guide F2), prune stale rows, VACUUM monthly."""
+    log = logging.getLogger("ashen.maintenance")
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        try:
+            removed = await history.purge_expired()
+            if removed:
+                log.info("retention: removed %s expired messages", removed)
+            await db.execute("DELETE FROM answer_meta WHERE created_at<?", (int(time.time()) - 90 * 86400,))
+            row = await db.fetchone("SELECT value FROM meta WHERE key='last_vacuum'")
+            last = int(row["value"]) if row and row["value"] else 0
+            if time.time() - last > 30 * 86400:
+                await db.execute("VACUUM")
+                await db.execute(
+                    "INSERT INTO meta(key, value) VALUES('last_vacuum', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (str(int(time.time())),),
+                )
+                log.info("VACUUM done")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("maintenance failed; will retry tomorrow")
+        await asyncio.sleep(24 * 3600)
 
 
 def main():

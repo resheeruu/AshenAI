@@ -1,4 +1,5 @@
 """The heart of the bot: limits -> key -> history -> gateway -> streamed Discord reply -> usage."""
+import asyncio
 import logging
 import time
 
@@ -73,6 +74,31 @@ async def record_usage(user_id, provider, model, usage, status: str, latency_ms=
     )
 
 
+async def record_answer_meta(message_id: int, user_id: int, provider: str, model: str) -> None:
+    """Remember which model wrote a message so the rating buttons know (guide A7)."""
+    await db.execute(
+        "INSERT INTO answer_meta(message_id, user_id, provider, model, created_at) VALUES(?,?,?,?,?) "
+        "ON CONFLICT(message_id) DO UPDATE SET provider=excluded.provider, model=excluded.model",
+        (message_id, user_id, provider, model, int(time.time())),
+    )
+
+
+async def record_rating(user_id: int, message_id: int, rating: int) -> tuple[str, str] | None:
+    """Store the user's latest rating per model. Returns (provider, model) or None."""
+    meta = await db.fetchone("SELECT provider, model FROM answer_meta WHERE message_id=?", (message_id,))
+    if not meta:
+        return None
+    provider, model = meta["provider"], meta["model"]
+    await db.execute(
+        "DELETE FROM ratings WHERE user_id=? AND provider=? AND model=?", (user_id, provider, model)
+    )
+    await db.execute(
+        "INSERT INTO ratings(user_id, provider, model, rating, created_at) VALUES(?,?,?,?,?)",
+        (user_id, provider, model, rating, int(time.time())),
+    )
+    return provider, model
+
+
 async def keyguard_enabled(guild_id: int) -> bool:
     row = await db.fetchone("SELECT keyguard FROM guild_settings WHERE guild_id=?", (guild_id,))
     return bool(row and row["keyguard"])
@@ -80,56 +106,76 @@ async def keyguard_enabled(guild_id: int) -> bool:
 
 # ---------- streaming to Discord ----------
 
-async def stream_to_discord(first, send, agen, footer: str, view):
-    """Edits `first` as text arrives; starts new messages when one fills up."""
-    cur, buf, full, usage, last = first, "", [], None, 0.0
-    async for kind, val in agen:
-        if kind == "usage":
-            usage = val
-            continue
-        full.append(val)
-        buf += val
-        while len(buf) > LIMIT:
-            parts = splitter.split_message(buf, LIMIT)
-            if len(parts) < 2 or any(len(p) > LIMIT for p in parts):
-                # Whitespace-heavy edge case the splitter cannot cut safely:
-                # fall back to a plain cut so the loop still makes progress.
-                head, buf = buf[:LIMIT], buf[LIMIT:]
-                await cur.edit(content=head)
-            else:
-                # Emit every complete piece, keep the last (possibly reopened
-                # code fence) as the buffer for the next split.
-                await cur.edit(content=parts[0])
-                for mid in parts[1:-1]:
-                    await send(mid)
-                buf = parts[-1]
-            cur = await send("…")
-            last = time.monotonic()
-        now = time.monotonic()
-        if now - last >= EDIT_EVERY and buf.strip():
-            await cur.edit(content=buf + " ▌")
-            last = now
-    final = buf.strip() or ("(The model returned an empty reply.)" if not full else "…")
+async def stream_to_discord(first, send, agen, footer: str, view, stop: asyncio.Event | None = None):
+    """Edits `first` as text arrives; starts new messages when one fills up.
+
+    When `stop` is set the loop breaks early, the HTTP stream is closed (which
+    should make the provider stop generating) and the partial text is kept
+    with a short (stopped) note (guide A9).
+    """
+    cur, buf, full, usage, last, stopped = first, "", [], None, 0.0, False
+    try:
+        async for kind, val in agen:
+            if stop is not None and stop.is_set():
+                stopped = True
+                break
+            if kind == "usage":
+                usage = val
+                continue
+            full.append(val)
+            buf += val
+            while len(buf) > LIMIT:
+                parts = splitter.split_message(buf, LIMIT)
+                if len(parts) < 2 or any(len(p) > LIMIT for p in parts):
+                    # Whitespace-heavy edge case the splitter cannot cut safely:
+                    # fall back to a plain cut so the loop still makes progress.
+                    head, buf = buf[:LIMIT], buf[LIMIT:]
+                    await cur.edit(content=head)
+                else:
+                    # Emit every complete piece, keep the last (possibly reopened
+                    # code fence) as the buffer for the next split.
+                    await cur.edit(content=parts[0])
+                    for mid in parts[1:-1]:
+                        await send(mid)
+                    buf = parts[-1]
+                cur = await send("…")
+                last = time.monotonic()
+            now = time.monotonic()
+            if now - last >= EDIT_EVERY and buf.strip():
+                await cur.edit(content=buf + " ▌")
+                last = now
+    finally:
+        await agen.aclose()  # leaving the HTTP request makes the provider stop generating
+    if stopped and full:
+        final = (buf.strip() or "…") + " *(stopped)*"
+    elif stopped:
+        final = "⏹️ Stopped before any text arrived."
+    else:
+        final = buf.strip() or ("(The model returned an empty reply.)" if not full else "…")
     await cur.edit(content=final + footer, view=view)
     return "".join(full), usage, cur
 
 
 # ---------- the main entry point ----------
 
-async def answer(bot, user_id, scope, send, *, user_text=None, regenerate=False, one_shot=False):
+async def answer(bot, user_id, scope, send, *, user_text=None, regenerate=False, one_shot=False,
+                 thinking=None):
     if user_id in bot.busy:
         await send("⏳ I'm still answering your previous message.", ephemeral=True)
         return
     bot.busy.add(user_id)
+    stop = asyncio.Event()
+    bot.stops[user_id] = stop
     try:
-        await _answer(bot, user_id, scope, send, user_text, regenerate, one_shot)
+        await _answer(bot, user_id, scope, send, user_text, regenerate, one_shot, thinking, stop)
     except discord.HTTPException:
         log.exception("Discord rejected an edit or send (message deleted or permissions missing?)")
     finally:
         bot.busy.discard(user_id)
+        bot.stops.pop(user_id, None)
 
 
-async def _answer(bot, user_id, scope, send, user_text, regenerate, one_shot):
+async def _answer(bot, user_id, scope, send, user_text, regenerate, one_shot, thinking, stop):
     try:
         blocked = await limits.check(user_id)
         if blocked:
@@ -155,25 +201,47 @@ async def _answer(bot, user_id, scope, send, user_text, regenerate, one_shot):
             return
         msgs = [{"role": "system", "content": setup["system"]}] + past
 
-    thinking = await send("💭 Thinking…")
-    view = ReplyView(bot, user_id, scope, delete_only=one_shot)
+    if thinking is None:
+        thinking = await send("💭 Thinking…")
     footer = f"\n-# {provider}/{model}"
+    warning = await limits.warning(user_id)
+    if warning:
+        footer += f"\n-# {warning}"
+    try:
+        await thinking.edit(view=StopView(user_id))  # live Stop button while typing
+    except discord.HTTPException:
+        pass
     t0 = time.monotonic()
     try:
         async with bot.sem:
             stream = gateway.stream_chat(bot.http_session, provider, model, key, msgs)
-            text, usage, last = await stream_to_discord(thinking, send, stream, footer, view)
+            text, usage, last = await stream_to_discord(thinking, send, stream, footer, None, stop)
     except gateway.GatewayError as e:
         if added_user:
             await history.pop_last(user_id, scope, "user")
         await record_usage(user_id, provider, model, None, "failed", int((time.monotonic() - t0) * 1000))
-        await thinking.edit(content=f"❌ {e.user_message}")
+        try:
+            await thinking.edit(content=f"❌ {e.user_message}", view=None)
+        except discord.HTTPException:
+            pass
         return
 
-    view.message = last
     if not one_shot:
         await history.add(user_id, scope, "assistant", text or "(empty)")
     await record_usage(user_id, provider, model, usage, "success", int((time.monotonic() - t0) * 1000))
+
+    if last is not thinking:
+        try:
+            await thinking.edit(view=None)  # multi-part answer: clear the Stop button from the parent
+        except discord.HTTPException:
+            pass
+    if not one_shot:
+        await record_answer_meta(last.id, user_id, provider, model)
+    view = ReplyView(bot, user_id, scope, delete_only=one_shot, msg_id=0 if one_shot else last.id)
+    try:
+        await last.edit(view=view)
+    except discord.HTTPException:
+        pass
 
 
 async def simple_reply(bot, user_id, scope, user_text, system) -> str:
@@ -200,47 +268,103 @@ async def simple_reply(bot, user_id, scope, user_text, system) -> str:
 
 
 # ---------- buttons under replies ----------
+#
+# Regenerate / Shorter / Continue / Delete / rating / Stop are DynamicItems:
+# the action, owner ID and scope live in the custom_id (for example
+# ashen:regen:<owner>:<scope>), so they keep working after a restart and
+# outside the 10-minute window (guide A3). They are registered once in
+# main.AshenBot.setup_hook. custom_id is limited to 100 characters by Discord.
 
-class ReplyView(discord.ui.View):
-    def __init__(self, bot, owner_id: int, scope: str, delete_only: bool = False):
-        super().__init__(timeout=600)
-        self.bot, self.owner_id, self.scope = bot, owner_id, scope
-        self.message = None
-        if delete_only:
-            for item in (self.regen, self.shorter, self.more):
-                self.remove_item(item)
+PREFIX = "ashen"
+
+
+class _OwnerCheck:
+    """Shared owner check: the encoded owner ID must equal the clicker."""
+
+    owner: int
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("These buttons belong to the person who asked.", ephemeral=True)
+        if interaction.user.id != self.owner:
+            await interaction.response.send_message(
+                "These buttons belong to the person who asked.", ephemeral=True
+            )
             return False
         return True
 
-    async def on_timeout(self):
-        if self.message:
-            try:
-                await self.message.edit(view=None)
-            except discord.HTTPException:
-                pass
 
-    async def _again(self, interaction, **kw):
+class RegenBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
+               template=rf"{PREFIX}:regen:(?P<owner>\d+):(?P<scope>.*)"):
+    def __init__(self, owner: int, scope: str):
+        super().__init__(discord.ui.Button(
+            label="Regenerate", emoji="🔄", style=discord.ButtonStyle.secondary,
+            custom_id=f"{PREFIX}:regen:{owner}:{scope}",
+        ))
+        self.owner, self.scope = owner, scope
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["owner"]), match["scope"])
+
+    async def callback(self, interaction: discord.Interaction):
         await interaction.response.defer()
-        await answer(self.bot, self.owner_id, self.scope, followup_sender(interaction), **kw)
+        await answer(interaction.client, self.owner, self.scope,
+                     followup_sender(interaction), regenerate=True)
 
-    @discord.ui.button(label="Regenerate", emoji="🔄", style=discord.ButtonStyle.secondary)
-    async def regen(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._again(interaction, regenerate=True)
 
-    @discord.ui.button(label="Shorter", emoji="✂️", style=discord.ButtonStyle.secondary)
-    async def shorter(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._again(interaction, user_text="Please rewrite your previous answer more briefly.")
+class ShorterBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
+                 template=rf"{PREFIX}:shorter:(?P<owner>\d+):(?P<scope>.*)"):
+    def __init__(self, owner: int, scope: str):
+        super().__init__(discord.ui.Button(
+            label="Shorter", emoji="✂️", style=discord.ButtonStyle.secondary,
+            custom_id=f"{PREFIX}:shorter:{owner}:{scope}",
+        ))
+        self.owner, self.scope = owner, scope
 
-    @discord.ui.button(label="Continue", emoji="➕", style=discord.ButtonStyle.secondary)
-    async def more(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await self._again(interaction, user_text="Please continue from where you stopped.")
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["owner"]), match["scope"])
 
-    @discord.ui.button(label="Delete", emoji="🗑️", style=discord.ButtonStyle.danger)
-    async def delete(self, interaction: discord.Interaction, button: discord.ui.Button):
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        await answer(interaction.client, self.owner, self.scope,
+                     followup_sender(interaction),
+                     user_text="Please rewrite your previous answer more briefly.")
+
+
+class MoreBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
+              template=rf"{PREFIX}:more:(?P<owner>\d+):(?P<scope>.*)"):
+    def __init__(self, owner: int, scope: str):
+        super().__init__(discord.ui.Button(
+            label="Continue", emoji="➕", style=discord.ButtonStyle.secondary,
+            custom_id=f"{PREFIX}:more:{owner}:{scope}",
+        ))
+        self.owner, self.scope = owner, scope
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["owner"]), match["scope"])
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        await answer(interaction.client, self.owner, self.scope,
+                     followup_sender(interaction),
+                     user_text="Please continue from where you stopped.")
+
+
+class DeleteBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
+                template=rf"{PREFIX}:del:(?P<owner>\d+):(?P<scope>.*)"):
+    def __init__(self, owner: int, scope: str):
+        super().__init__(discord.ui.Button(
+            label="Delete", emoji="🗑️", style=discord.ButtonStyle.danger,
+            custom_id=f"{PREFIX}:del:{owner}:{scope}",
+        ))
+        self.owner, self.scope = owner, scope
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["owner"]), match["scope"])
+
+    async def callback(self, interaction: discord.Interaction):
         await interaction.response.defer()
         try:
             await interaction.message.delete()
@@ -249,3 +373,103 @@ class ReplyView(discord.ui.View):
                 await interaction.edit_original_response(content="🗑️ Removed.", embed=None, view=None)
             except discord.HTTPException:
                 pass
+
+
+class RateUpBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
+                template=rf"{PREFIX}:up:(?P<owner>\d+):(?P<msg>\d+)"):
+    def __init__(self, owner: int, msg_id: int):
+        super().__init__(discord.ui.Button(
+            label="Good", emoji="👍", style=discord.ButtonStyle.success,
+            custom_id=f"{PREFIX}:up:{owner}:{msg_id}",
+        ))
+        self.owner, self.owner_msg = owner, msg_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["owner"]), int(match["msg"]))
+
+    async def callback(self, interaction: discord.Interaction):
+        got = await record_rating(self.owner, self.owner_msg, 1)
+        if not got:
+            await interaction.response.send_message(
+                "I can't tell which model wrote that message anymore.", ephemeral=True
+            )
+            return
+        provider, model = got
+        await interaction.response.send_message(
+            f"👍 Rated **{provider}/{model}** — see it in `/usage`.", ephemeral=True
+        )
+
+
+class RateDownBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
+                  template=rf"{PREFIX}:down:(?P<owner>\d+):(?P<msg>\d+)"):
+    def __init__(self, owner: int, msg_id: int):
+        super().__init__(discord.ui.Button(
+            label="Bad", emoji="👎", style=discord.ButtonStyle.danger,
+            custom_id=f"{PREFIX}:down:{owner}:{msg_id}",
+        ))
+        self.owner, self.owner_msg = owner, msg_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["owner"]), int(match["msg"]))
+
+    async def callback(self, interaction: discord.Interaction):
+        got = await record_rating(self.owner, self.owner_msg, -1)
+        if not got:
+            await interaction.response.send_message(
+                "I can't tell which model wrote that message anymore.", ephemeral=True
+            )
+            return
+        provider, model = got
+        await interaction.response.send_message(
+            f"👎 Rated **{provider}/{model}** — see it in `/usage`.", ephemeral=True
+        )
+
+
+class StopBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
+              template=rf"{PREFIX}:stop:(?P<owner>\d+)"):
+    def __init__(self, owner: int):
+        super().__init__(discord.ui.Button(
+            label="Stop", emoji="⏹️", style=discord.ButtonStyle.danger,
+            custom_id=f"{PREFIX}:stop:{owner}",
+        ))
+        self.owner = owner
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["owner"]))
+
+    async def callback(self, interaction: discord.Interaction):
+        ev = interaction.client.stops.get(self.owner)
+        if ev is None:
+            await interaction.response.send_message(
+                "⏹️ That answer already finished.", ephemeral=True
+            )
+            return
+        ev.set()
+        await interaction.response.send_message(
+            "⏹️ Stopping… I'll keep what's written so far.", ephemeral=True
+        )
+
+
+class StopView(discord.ui.View):
+    """The live Stop button shown under an answer while it is streaming."""
+
+    def __init__(self, owner_id: int):
+        super().__init__(timeout=None)
+        self.add_item(StopBtn(owner_id))
+
+
+class ReplyView(discord.ui.View):
+    def __init__(self, bot, owner_id: int, scope: str, delete_only: bool = False, msg_id: int = 0):
+        super().__init__(timeout=None)  # persistent: buttons survive restarts (guide A3)
+        self.bot, self.owner_id, self.scope = bot, owner_id, scope
+        if not delete_only:
+            self.add_item(RegenBtn(owner_id, scope))
+            self.add_item(ShorterBtn(owner_id, scope))
+            self.add_item(MoreBtn(owner_id, scope))
+            if msg_id:
+                self.add_item(RateUpBtn(owner_id, msg_id))
+                self.add_item(RateDownBtn(owner_id, msg_id))
+        self.add_item(DeleteBtn(owner_id, scope))

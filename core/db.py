@@ -64,10 +64,49 @@ CREATE TABLE IF NOT EXISTS guild_settings(
   allowed_channel_id INTEGER,
   keyguard INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS favorite_models(
+  user_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  PRIMARY KEY(user_id, provider, model)
+);
+CREATE TABLE IF NOT EXISTS ratings(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  provider TEXT,
+  model TEXT,
+  rating INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS feedback(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS answer_meta(
+  message_id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  provider TEXT,
+  model TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_answer_meta ON answer_meta(user_id, created_at);
+CREATE TABLE IF NOT EXISTS meta(
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
 """
 
 _conn: sqlite3.Connection | None = None
 _lock = asyncio.Lock()
+
+
+def _add_column(table: str, column: str, ddl: str) -> None:
+    """SQLite cannot add a column twice; guard every migration (guide 12.11)."""
+    cols = [r["name"] for r in _conn.execute(f"PRAGMA table_info({table})")]
+    if column not in cols:
+        _conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
 async def init() -> None:
@@ -80,6 +119,19 @@ async def init() -> None:
     _conn.execute("PRAGMA journal_mode=WAL")
     _conn.execute("PRAGMA foreign_keys=ON")
     _conn.executescript(SCHEMA)
+    # Release 0.2+ migrations. Each runs only if the column is missing.
+    _add_column("guild_settings", "auto_thread", "INTEGER NOT NULL DEFAULT 0")
+    _add_column("guild_settings", "qotd_channel_id", "INTEGER")
+    _add_column("guild_settings", "qotd_index", "INTEGER NOT NULL DEFAULT 0")
+    _add_column("guild_settings", "catchup_enabled", "INTEGER NOT NULL DEFAULT 0")
+    _add_column("users", "retention_days", "INTEGER NOT NULL DEFAULT 30")
+    _add_column("users", "monthly_token_budget", "INTEGER")
+    _add_column("users", "reply_length", "TEXT")
+    _add_column("users", "reply_language", "TEXT")
+    _add_column("users", "use_notes", "INTEGER NOT NULL DEFAULT 0")
+    _add_column("usage", "guild_id", "INTEGER")
+    _add_column("user_keys", "last_used", "INTEGER")
+    _add_column("user_keys", "last_error", "TEXT")
     _conn.commit()
 
 
