@@ -79,17 +79,27 @@ def check_dependencies() -> bool:
     all_good = True
     for req in requirements:
         pkg_name = _extract_package_name(req)
+        # First check via importlib.metadata (handles discord.py -> discord mapping)
         if _is_package_installed(pkg_name):
-            continue
+            continue  # already installed, nothing to do
+        # Not installed via metadata -> try installing with the original line
         if not _install_with_requirement(req):
+            # Install failed; fall back to trying the bare name import
             if _try_import(pkg_name):
-                continue
+                continue  # somehow importable after all
+            # Special case: discord.py package imports as 'discord'
+            if pkg_name == "discord.py" and _try_import("discord"):
+                continue  # import discord works despite package name mismatch
             logging.getLogger("ashen.startup").error(
                 "Dependency missing and could not be installed: %s", req
             )
             all_good = False
             continue
+        # After attempted install, re-check importability
         if not _try_import(pkg_name):
+            # Special case: discord.py package imports as 'discord'
+            if pkg_name == "discord.py" and _try_import("discord"):
+                continue  # import discord works despite package name mismatch
             logging.getLogger("ashen.startup").error(
                 "Dependency installed but not importable: %s", req
             )
