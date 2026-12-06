@@ -65,6 +65,7 @@ class AshenBot(commands.Bot):
         await self.load_extension("bot.community")
         await self.load_extension("bot.games")
         await self.load_extension("bot.reminders")
+        await self.load_extension("bot.quiz")
         if config.DEV_GUILD_ID:
             guild = discord.Object(id=config.DEV_GUILD_ID)
             self.tree.copy_global_to(guild=guild)
