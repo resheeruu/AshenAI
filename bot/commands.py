@@ -469,6 +469,35 @@ class AshenCog(commands.Cog):
         )
         await interaction.response.send_message(msg, ephemeral=True)
 
+    @app_commands.command(name="models", description="View your model selection")
+    async def models_cmd(self, interaction: discord.Interaction):
+        from core import db
+
+        row = await db.fetchone(
+            "SELECT provider, model FROM users WHERE user_id=?", (interaction.user.id,)
+        )
+        current_provider = row["provider"] if row and row["provider"] else None
+        current_model = row["model"] if row and row["model"] else None
+        lines = [
+            f"Current provider: {current_provider or None}",
+            f"Current model: {current_model or None}",
+        ]
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    @app_commands.command(name="set-model", description="Set your OpenRouter model")
+    @app_commands.describe(model="Model name")
+    async def set_model_cmd(self, interaction: discord.Interaction, model: str):
+        from core import db
+
+        await db.execute(
+            "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?)"
+            "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
+            (interaction.user.id, model, int(time.time())),
+        )
+        await interaction.response.send_message(
+            f"Your model is set to {model}.", ephemeral=True
+        )
+
     @app_commands.command(
         name="deletedata",
         description="Delete ALL your keys, history, usage and characters",
@@ -1358,35 +1387,6 @@ class CatchupView(discord.ui.View):
             view=None,
         )
         self.stop()
-
-    @app_commands.command(name="models", description="View your model selection")
-    async def models_cmd(self, interaction: discord.Interaction):
-        from core import db
-
-        row = await db.fetchone(
-            "SELECT provider, model FROM users WHERE user_id=?", (interaction.user.id,)
-        )
-        current_provider = row["provider"] if row and row["provider"] else None
-        current_model = row["model"] if row and row["model"] else None
-        lines = [
-            f"Current provider: {current_provider or None}",
-            f"Current model: {current_model or None}",
-        ]
-        await interaction.response.send_message("\n".join(lines), ephemeral=True)
-
-    @app_commands.command(name="set-model", description="Set your OpenRouter model")
-    @app_commands.describe(model="Model name")
-    async def set_model_cmd(self, interaction: discord.Interaction, model: str):
-        from core import db
-
-        await db.execute(
-            "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?)"
-            "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
-            (interaction.user.id, model, int(time.time())),
-        )
-        await interaction.response.send_message(
-            f"Your model is set to {model}.", ephemeral=True
-        )
 
 
 # --- Model Selector View ---
