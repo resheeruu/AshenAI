@@ -22,6 +22,7 @@ class NotesCog(commands.Cog):
     """C6: Personal notes commands."""
 
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     @app_commands.command(name="remember", description="Save a personal note")

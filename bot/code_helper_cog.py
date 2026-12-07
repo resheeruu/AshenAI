@@ -23,6 +23,7 @@ class CodeModal(ui.Modal, title="Code Helper"):
     """Base modal for code helper commands with one paragraph box."""
 
     def __init__(self, label: str, placeholder: str = ""):
+        """__init__ command."""
         super().__init__(title=label)
         self.code = ui.TextInput(
             label=label,
@@ -92,6 +93,7 @@ class ExplainErrorModal(CodeModal):
     """/explain-error modal"""
 
     def __init__(self):
+        """__init__ command."""
         super().__init__(
             label="Paste the error message",
             placeholder="e.g., ModuleNotFoundError: ...",
@@ -102,6 +104,7 @@ class ReviewModal(CodeModal):
     """/review modal"""
 
     def __init__(self):
+        """__init__ command."""
         super().__init__(
             label="Paste code snippet for review", placeholder="e.g., def foo():"
         )
@@ -111,6 +114,7 @@ class RegexModal(CodeModal):
     """/regex modal"""
 
     def __init__(self):
+        """__init__ command."""
         super().__init__(
             label="Describe the pattern you want",
             placeholder="e.g., match phone numbers: (xxx) xxx-xxxx",
@@ -121,6 +125,7 @@ class SQLModal(CodeModal):
     """/sql modal"""
 
     def __init__(self):
+        """__init__ command."""
         super().__init__(
             label="Describe the table and question",
             placeholder="e.g., users table, find users who signed up last week",
@@ -131,6 +136,7 @@ class CodeHelperCog(commands.Cog):
     """C4: Code helper commands."""
 
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     @app_commands.command(

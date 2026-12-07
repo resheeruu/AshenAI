@@ -21,6 +21,7 @@ class ProfilesCog(commands.Cog):
     """E3: Profiles commands."""
 
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     @app_commands.command(description="Switch or list your saved profiles")

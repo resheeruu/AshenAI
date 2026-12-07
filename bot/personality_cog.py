@@ -91,6 +91,7 @@ class PersonalityCog(commands.Cog):
     """E1: Personality builder commands."""
 
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     @app_commands.command(

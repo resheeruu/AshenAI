@@ -52,6 +52,7 @@ async def add_points(guild_id: int, user_id: int, game: str, points: int = 1) ->
 
 class GamesCog(commands.Cog):
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     # ---------------- B3: trivia ----------------
@@ -233,6 +234,7 @@ class GamesCog(commands.Cog):
 
 class TriviaView(discord.ui.View):
     def __init__(self, game_id: int):
+        """__init__ command."""
         super().__init__(timeout=None)
         for i in range(4):
             self.add_item(TriviaBtn(game_id, i))
@@ -243,6 +245,7 @@ class TriviaBtn(discord.ui.DynamicItem[discord.ui.Button],
     """Anyone in the channel may answer; first correct wins the point."""
 
     def __init__(self, game_id: int, choice: int):
+        """__init__ command."""
         super().__init__(discord.ui.Button(
             label=LETTERS[choice], style=discord.ButtonStyle.secondary,
             custom_id=f"ashen:trivia:{game_id}:{choice}",
@@ -298,6 +301,7 @@ class TriviaBtn(discord.ui.DynamicItem[discord.ui.Button],
 
 class ArenaView(discord.ui.View):
     def __init__(self, round_id: int):
+        """__init__ command."""
         super().__init__(timeout=None)
         self.add_item(ArenaBtn(round_id, "a"))
         self.add_item(ArenaBtn(round_id, "b"))
@@ -308,6 +312,7 @@ class ArenaBtn(discord.ui.DynamicItem[discord.ui.Button],
     """One vote per user; reveal after VOTES_TO_REVEAL votes or on timeout."""
 
     def __init__(self, round_id: int, choice: str):
+        """__init__ command."""
         super().__init__(discord.ui.Button(
             label=f"Vote {choice.upper()}", style=discord.ButtonStyle.primary if choice == "a"
             else discord.ButtonStyle.secondary,

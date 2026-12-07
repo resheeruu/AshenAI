@@ -20,6 +20,7 @@ class PrivacyCenterCog(commands.Cog):
     """F1: Privacy center commands."""
 
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     @app_commands.command(name="privacy", description="Show what is stored about you")
@@ -86,6 +87,7 @@ class PrivacyView(ui.View):
     """View for privacy center buttons."""
 
     def __init__(self, uid: int):
+        """__init__ command."""
         super().__init__(timeout=300)
         self.uid = uid
 
@@ -178,6 +180,7 @@ class DeleteConfirmView(ui.View):
     """Confirmation view for deleting all data."""
 
     def __init__(self, uid: int):
+        """__init__ command."""
         super().__init__(timeout=60)
         self.uid = uid
 

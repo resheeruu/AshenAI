@@ -45,6 +45,7 @@ class RemindersCog(commands.Cog):
     """C5: Reminders cog for Discord slash commands."""
 
     def __init__(self, bot: commands.Bot) -> None:
+        """__init__ command."""
         self.bot = bot
 
     @app_commands.command(name="remind", description="Set a personal reminder")

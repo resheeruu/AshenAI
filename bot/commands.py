@@ -49,6 +49,7 @@ def scope_for(channel_id: int) -> str:
 
 class SetupModal(discord.ui.Modal):
     def __init__(self, bot, provider: str):
+        """__init__ command."""
         super().__init__(title=f"AshenAI setup: {provider}"[:45])
         self.bot, self.provider = bot, provider
         self.api_key = discord.ui.TextInput(
@@ -113,6 +114,7 @@ class SetupModal(discord.ui.Modal):
 
 class ProviderPicker(discord.ui.View):
     def __init__(self, bot):
+        """__init__ command."""
         super().__init__(timeout=180)
         self.bot = bot
         self.select = discord.ui.Select(
@@ -133,6 +135,7 @@ class ProviderPicker(discord.ui.View):
 
 class FeedbackModal(discord.ui.Modal):
     def __init__(self):
+        """__init__ command."""
         super().__init__(title="Feedback (never paste API keys)")
         self.text = discord.ui.TextInput(
             label="Suggestion or bug report",
@@ -188,6 +191,7 @@ class FeedbackModal(discord.ui.Modal):
 
 class AshenCog(commands.Cog):
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     async def cog_load(self):
@@ -1051,6 +1055,7 @@ class CatchupView(discord.ui.View):
     """View for /catchup estimate confirmation."""
 
     def __init__(self, channel_id: int, count: int, estimated_chars: int):
+        """__init__ command."""
         super().__init__(timeout=60)
         self.channel_id = channel_id
         self.count = count

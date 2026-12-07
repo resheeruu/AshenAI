@@ -32,6 +32,7 @@ class QuizCog(commands.Cog):
     """/quiz topic count - start a multiple-choice quiz"""
 
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     @app_commands.command(name="quiz", description="Start a multiple-choice quiz")
@@ -98,6 +99,7 @@ class QuizView(discord.ui.View):
     """A-D button view for quiz answers."""
 
     def __init__(self, correct_idx: int, letters: str = "ABCD"):
+        """__init__ command."""
         super().__init__(timeout=120)
         self.correct_idx = correct_idx
         self.letters = letters

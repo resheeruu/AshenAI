@@ -20,6 +20,7 @@ class StyleCog(commands.Cog):
     """E2: Reply style settings."""
 
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     @app_commands.command(name="style", description="Set reply length style")

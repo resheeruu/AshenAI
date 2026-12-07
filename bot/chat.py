@@ -342,6 +342,7 @@ class _OwnerCheck:
 class RegenBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
                template=rf"{PREFIX}:regen:(?P<owner>\d+):(?P<scope>.*)"):
     def __init__(self, owner: int, scope: str):
+        """__init__ command."""
         super().__init__(discord.ui.Button(
             label="Regenerate", emoji="🔄", style=discord.ButtonStyle.secondary,
             custom_id=f"{PREFIX}:regen:{owner}:{scope}",
@@ -361,6 +362,7 @@ class RegenBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
 class ShorterBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
                  template=rf"{PREFIX}:shorter:(?P<owner>\d+):(?P<scope>.*)"):
     def __init__(self, owner: int, scope: str):
+        """__init__ command."""
         super().__init__(discord.ui.Button(
             label="Shorter", emoji="✂️", style=discord.ButtonStyle.secondary,
             custom_id=f"{PREFIX}:shorter:{owner}:{scope}",
@@ -381,6 +383,7 @@ class ShorterBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
 class MoreBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
               template=rf"{PREFIX}:more:(?P<owner>\d+):(?P<scope>.*)"):
     def __init__(self, owner: int, scope: str):
+        """__init__ command."""
         super().__init__(discord.ui.Button(
             label="Continue", emoji="➕", style=discord.ButtonStyle.secondary,
             custom_id=f"{PREFIX}:more:{owner}:{scope}",
@@ -401,6 +404,7 @@ class MoreBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
 class DeleteBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
                 template=rf"{PREFIX}:del:(?P<owner>\d+):(?P<scope>.*)"):
     def __init__(self, owner: int, scope: str):
+        """__init__ command."""
         super().__init__(discord.ui.Button(
             label="Delete", emoji="🗑️", style=discord.ButtonStyle.danger,
             custom_id=f"{PREFIX}:del:{owner}:{scope}",
@@ -425,6 +429,7 @@ class DeleteBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
 class RateUpBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
                 template=rf"{PREFIX}:up:(?P<owner>\d+):(?P<msg>\d+)"):
     def __init__(self, owner: int, msg_id: int):
+        """__init__ command."""
         super().__init__(discord.ui.Button(
             label="Good", emoji="👍", style=discord.ButtonStyle.success,
             custom_id=f"{PREFIX}:up:{owner}:{msg_id}",
@@ -451,6 +456,7 @@ class RateUpBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
 class RateDownBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
                   template=rf"{PREFIX}:down:(?P<owner>\d+):(?P<msg>\d+)"):
     def __init__(self, owner: int, msg_id: int):
+        """__init__ command."""
         super().__init__(discord.ui.Button(
             label="Bad", emoji="👎", style=discord.ButtonStyle.danger,
             custom_id=f"{PREFIX}:down:{owner}:{msg_id}",
@@ -477,6 +483,7 @@ class RateDownBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
 class StopBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
               template=rf"{PREFIX}:stop:(?P<owner>\d+)"):
     def __init__(self, owner: int):
+        """__init__ command."""
         super().__init__(discord.ui.Button(
             label="Stop", emoji="⏹️", style=discord.ButtonStyle.danger,
             custom_id=f"{PREFIX}:stop:{owner}",
@@ -504,12 +511,14 @@ class StopView(discord.ui.View):
     """The live Stop button shown under an answer while it is streaming."""
 
     def __init__(self, owner_id: int):
+        """__init__ command."""
         super().__init__(timeout=None)
         self.add_item(StopBtn(owner_id))
 
 
 class ReplyView(discord.ui.View):
     def __init__(self, bot, owner_id: int, scope: str, delete_only: bool = False, msg_id: int = 0):
+        """__init__ command."""
         super().__init__(timeout=None)  # persistent: buttons survive restarts (guide A3)
         self.bot, self.owner_id, self.scope = bot, owner_id, scope
         if not delete_only:

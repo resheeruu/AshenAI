@@ -65,6 +65,7 @@ def make_code() -> str:
 
 class CommunityCog(commands.Cog):
     def __init__(self, bot):
+        """__init__ command."""
         self.bot = bot
 
     character = app_commands.Group(name="character", description="Create characters that speak with their own name")
@@ -310,6 +311,7 @@ class CommunityCog(commands.Cog):
 
     class LoreModal(discord.ui.Modal):
         def __init__(self, existing: str = ""):
+            """__init__ command."""
             super().__init__(title="Server lore (max 1500 chars)")
             self.text = discord.ui.TextInput(
                 label="Rules, running jokes, how things work here",
@@ -471,6 +473,7 @@ class SetupWizard(discord.ui.View):
     """D1: click-through server settings that end in a read-back summary."""
 
     def __init__(self, guild_id: int, owner_id: int, current):
+        """__init__ command."""
         super().__init__(timeout=300)
         self.guild_id = guild_id
         self.owner_id = owner_id
@@ -621,6 +624,7 @@ class WizardLoreModal(discord.ui.Modal):
     """Stages lore text into the wizard; only the Save button writes it."""
 
     def __init__(self, wizard: SetupWizard, existing: str = ""):
+        """__init__ command."""
         super().__init__(title="Server lore (max 1500 chars)")
         self.wizard = wizard
         self.text = discord.ui.TextInput(
