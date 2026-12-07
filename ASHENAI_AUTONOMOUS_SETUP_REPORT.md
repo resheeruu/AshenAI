@@ -442,19 +442,28 @@ Rewritten to compile cleanly under `tsc --strict` (verified with
   They were never registered. **Fixed in this session** by moving them into
   `AshenCog`. No `@app_commands.command` now remains inside `CatchupView`.
 
+### 13.5 Missing D1 migration (now added)
+
+- Created `migrations/20261207_oauth_credentials.sql` covering `users`,
+  `user_keys`, and `oauth_tickets` (with expiry index). The Worker references
+  all of these, but the repository previously contained no migration file.
+
 ---
 
 ## 14. Final State Snapshot
 
-| Check                                            | Result                                                     |
-| ------------------------------------------------ | ---------------------------------------------------------- |
-| Python tests                                     | ✅ **140/140 OK**                                          |
-| Worker TypeScript (`tsc --strict`)               | ✅ **Clean**                                               |
-| Worker compile errors                            | ✅ **0** (was 4)                                           |
-| `/connect-openrouter` & `/disconnect-openrouter` | ✅ **Removed**                                             |
-| `/setup` → OpenRouter → OAuth                    | ✅ **Implemented**                                         |
-| Production modifications                         | ✅ **Zero**                                                |
-| Deployment readiness                             | 🔴 **BLOCKED** (secrets + D1 migration + chat-path wiring) |
+| Check                                            | Result                                                   |
+| ------------------------------------------------ | -------------------------------------------------------- |
+| Python tests                                     | ✅ **140/140 OK**                                        |
+| Worker TypeScript (`tsc --strict`)               | ✅ **Clean**                                             |
+| Worker compile errors                            | ✅ **0** (was 4)                                         |
+| `/connect-openrouter` & `/disconnect-openrouter` | ✅ **Removed**                                           |
+| `/setup` → OpenRouter → OAuth                    | ✅ **Implemented**                                       |
+| `/models` / `/set-model` class placement         | ✅ **Fixed**                                             |
+| D1 migration SQL added                           | ✅ **Yes** (`migrations/20261207_oauth_credentials.sql`) |
+| Push to GitHub                                   | ✅ **`5268f24` on `main`**                               |
+| Production changes                               | ✅ **Zero**                                              |
+| Deployment readiness                             | 🔴 **BLOCKED** (secrets + deploy + chat-path wiring)     |
 
 ---
 
