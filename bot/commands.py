@@ -125,9 +125,162 @@ class ProviderPicker(discord.ui.View):
         self.add_item(self.select)
 
     async def on_select(self, interaction: discord.Interaction):
-        await interaction.response.send_modal(
-            SetupModal(self.bot, self.select.values[0])
+        provider = self.select.values[0]
+        if provider == "openrouter":
+            # OpenRouter can be connected with a pasted API key or through the
+            # OAuth gateway, so ask which one rather than opening the key modal.
+            # OAuth state lives in `meta` and decides whether Disconnect shows.
+            row = await db.fetchone(
+                "SELECT 1 FROM meta WHERE key=?",
+                (f"openrouter_oauth:{interaction.user.id}",),
+            )
+            await interaction.response.send_message(
+                "How do you want to connect **openrouter**?",
+                view=OpenRouterPicker(self.bot, connected=bool(row)),
+                ephemeral=True,
+            )
+            return
+        await interaction.response.send_modal(SetupModal(self.bot, provider))
+
+
+# ---------------- /setup: OpenRouter connection options ----------------
+
+
+class OpenRouterPicker(discord.ui.View):
+    """Second step of /setup once OpenRouter is picked.
+
+    OpenRouter is the one provider that can be connected two ways: by pasting
+    an API key, or by letting the OAuth gateway obtain one for the user. The
+    disconnect action only appears once OAuth state exists, so a first-time
+    user sees exactly two choices.
+    """
+
+    def __init__(self, bot, connected: bool):
+        super().__init__(timeout=180)
+        self.bot = bot
+
+        paste = discord.ui.Button(
+            label="Paste API key", style=discord.ButtonStyle.primary, emoji="🔑"
         )
+        paste.callback = self.on_paste_key
+        self.add_item(paste)
+
+        oauth = discord.ui.Button(
+            label="Connect with OAuth", style=discord.ButtonStyle.success, emoji="🔗"
+        )
+        oauth.callback = self.on_oauth
+        self.add_item(oauth)
+
+        if connected:
+            disconnect = discord.ui.Button(
+                label="Disconnect OAuth", style=discord.ButtonStyle.danger, emoji="🗑️"
+            )
+            disconnect.callback = self.on_disconnect
+            self.add_item(disconnect)
+
+    async def on_paste_key(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(SetupModal(self.bot, "openrouter"))
+
+    async def on_oauth(self, interaction: discord.Interaction):
+        """Ask the gateway for a signed ticket, then hand the user its auth link.
+
+        The gateway issues the ticket and the PKCE pair; the bot only relays
+        them. It never builds the authorization URL itself, so the OAuth state
+        that reaches OpenRouter is always a gateway-signed ticket rather than a
+        raw Discord user ID.
+        """
+        await interaction.response.defer(ephemeral=True, thinking=True)
+
+        gateway_url = (config.OPENROUTER_OAUTH_GATEWAY_URL or "").rstrip("/")
+        if not gateway_url:
+            await interaction.followup.send(
+                "❌ The OAuth gateway isn't configured yet, so OAuth is unavailable.\n"
+                "Set `OPENROUTER_OAUTH_GATEWAY_URL` and redeploy the worker, or "
+                "choose **Paste API key** instead.",
+                ephemeral=True,
+            )
+            return
+
+        uid = interaction.user.id
+        try:
+            async with self.bot.http_session.get(
+                f"{gateway_url}/oauth/start",
+                params={"userId": str(uid)},
+                timeout=aiohttp.ClientTimeout(total=20),
+            ) as resp:
+                if resp.status != 200:
+                    body = (await resp.text())[:300]
+                    raise RuntimeError(f"gateway returned {resp.status}: {body}")
+                data = await resp.json()
+        except Exception as exc:  # noqa: BLE001 - any failure is user-facing here
+            log.warning("oauth start failed for user %s: %s", uid, type(exc).__name__)
+            await interaction.followup.send(
+                "❌ Couldn't reach the OAuth gateway. Try again in a moment, or "
+                "choose **Paste API key**.",
+                ephemeral=True,
+            )
+            return
+
+        auth_url = data.get("authUrl")
+        if not auth_url or not str(auth_url).startswith("https://"):
+            await interaction.followup.send(
+                "❌ The gateway didn't return a usable authorization link. "
+                "Choose **Paste API key** instead.",
+                ephemeral=True,
+            )
+            return
+
+        # Marks that this user has OAuth state, which is what makes the
+        # Disconnect button appear on their next /setup.
+        await db.execute(
+            "INSERT INTO meta(key, value) VALUES(?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (f"openrouter_oauth:{uid}", str(int(time.time()))),
+        )
+
+        embed = discord.Embed(
+            title="Connect your OpenRouter account",
+            description=(
+                "1. Click **Sign in with OpenRouter**\n"
+                "2. Authorize AshenAI on the OpenRouter site\n"
+                "3. You'll be sent back to the gateway automatically\n\n"
+                "Your key is stored encrypted and is never shown in chat."
+            ),
+            color=EMBER,
+        )
+        view = discord.ui.View(timeout=300)
+        view.add_item(
+            discord.ui.Button(
+                label="Sign in with OpenRouter",
+                style=discord.ButtonStyle.url,
+                url=auth_url,
+            )
+        )
+        await interaction.followup.send(embed=embed, view=view, ephemeral=True)
+
+    async def on_disconnect(self, interaction: discord.Interaction):
+        """Clear this user's local OAuth state (the key itself lives in the gateway)."""
+        uid = interaction.user.id
+        # Scoped to this user. The old /disconnect-openrouter used a bare
+        # LIKE 'openrouter_pkce_%', which wiped every user's state at once.
+        cleared = await db.execute(
+            "DELETE FROM meta WHERE key=?", (f"openrouter_oauth:{uid}",)
+        )
+        for legacy in (
+            f"openrouter_pkce_verifier:{uid}",
+            f"openrouter_pkce_challenge:{uid}",
+            f"openrouter_auth:{uid}",
+        ):
+            await db.execute("DELETE FROM meta WHERE key=?", (legacy,))
+
+        if cleared:
+            msg = (
+                "🔓 OpenRouter OAuth disconnected. Your saved key, if any, is "
+                "untouched — remove it with `/revoke`."
+            )
+        else:
+            msg = "You don't have an OpenRouter OAuth connection to disconnect."
+        await interaction.response.send_message(msg, ephemeral=True)
 
 
 # ---------------- /feedback ----------------
@@ -1206,79 +1359,13 @@ class CatchupView(discord.ui.View):
         )
         self.stop()
 
-
-
-    @app_commands.command(name="connect-openrouter", description="Connect your OpenRouter account via OAuth")
-    async def connect_openrouter_cmd(self, interaction: discord.Interaction):
-        if config.OWNER_ID is None or interaction.user.id != config.OWNER_ID:
-            await interaction.response.send_message("This command is for the bot owner.", ephemeral=True)
-            return
-        # Generate PKCE parameters
-        import os, base64, hashlib, urllib.parse
-        code_verifier = base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode("ascii")
-        code_challenge = base64.urlsafe_b64encode(
-            hashlib.sha256(code_verifier.encode("ascii")).digest()
-        ).rstrip(b"=").decode("ascii")
-        from core import db
-        now = int(time.time())
-        # Store verifier and challenge
-        await db.execute(
-            "INSERT INTO meta(key, value) VALUES(?, ?) "            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (f"openrouter_pkce_verifier:{interaction.user.id}", code_verifier),
-        )
-        await db.execute(
-            "INSERT INTO meta(key, value) VALUES(?, ?) "            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (f"openrouter_pkce_challenge:{interaction.user.id}", code_challenge),
-        )
-        # Build authorization URL
-        auth_params = {
-            "client_id": config.OPENROUTER_OAUTH_CLIENT_ID,
-            "response_type": "code",
-            "redirect_uri": config.OPENROUTER_OAUTH_REDIRECT_URI,
-            "scope": config.OPENROUTER_OAUTH_SCOPE,
-            "state": str(interaction.user.id),
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-        }
-        auth_url = "https://openrouter.ai/api/v1/authorize?" + urllib.parse.urlencode(auth_params)
-        # Store the auth attempt
-        await db.execute(
-            "INSERT INTO meta(key, value) VALUES(?, ?) "            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (f"openrouter_auth:{interaction.user.id}", now),
-        )
-        # Send user to OpenRouter
-        embed = discord.Embed(
-            title="OpenRouter OAuth Authorization",
-            description=(            "1. Click the button below to sign in with your OpenRouter account"            "2. Authorize AshenAI to access your account"            "3. You will be redirected back here",
-            f"Authorization URL: {auth_url}"        ),
-        color=EMBER,
-        )
-        view = discord.ui.View(timeout=300)
-        view.add_item(discord.ui.Button(
-            label="Sign in with OpenRouter",
-            style=discord.ButtonStyle.url,
-            url=auth_url
-        ))
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
-
-    @app_commands.command(name="disconnect-openrouter", description="Disconnect your OpenRouter OAuth account")
-    async def disconnect_openrouter_cmd(self, interaction: discord.Interaction):
-        if config.OWNER_ID is None or interaction.user.id != config.OWNER_ID:
-            await interaction.response.send_message("This command is for the bot owner.", ephemeral=True)
-            return
-        from core import db, vault
-        await db.execute("DELETE FROM meta WHERE key LIKE \"openrouter_pkce_%\"")
-        await db.execute("DELETE FROM meta WHERE key LIKE \"openrouter_auth_%\"")
-        row = await db.fetchone("SELECT provider, model FROM users WHERE user_id=?", (interaction.user.id,))
-        if row and row["provider"] == "openrouter":
-            await db.execute("UPDATE users SET provider=NULL, model=NULL WHERE user_id=?", (interaction.user.id,))
-            await db.execute("DELETE FROM user_keys WHERE user_id=? AND provider=?", (interaction.user.id, "openrouter"))
-        await interaction.response.send_message("Your OpenRouter OAuth connection has been disconnected.", ephemeral=True)
-
     @app_commands.command(name="models", description="View your model selection")
     async def models_cmd(self, interaction: discord.Interaction):
         from core import db
-        row = await db.fetchone("SELECT provider, model FROM users WHERE user_id=?", (interaction.user.id,))
+
+        row = await db.fetchone(
+            "SELECT provider, model FROM users WHERE user_id=?", (interaction.user.id,)
+        )
         current_provider = row["provider"] if row and row["provider"] else None
         current_model = row["model"] if row and row["model"] else None
         lines = [
@@ -1291,18 +1378,23 @@ class CatchupView(discord.ui.View):
     @app_commands.describe(model="Model name")
     async def set_model_cmd(self, interaction: discord.Interaction, model: str):
         from core import db
-        await db.execute(
-            "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?)"            "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
-            (interaction.user.id, model, int(time.time()))
-        )
-        await interaction.response.send_message(f"Your model is set to {model}.", ephemeral=True)
 
+        await db.execute(
+            "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?)"
+            "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
+            (interaction.user.id, model, int(time.time())),
+        )
+        await interaction.response.send_message(
+            f"Your model is set to {model}.", ephemeral=True
+        )
 
 
 # --- Model Selector View ---
 
+
 class ModelSelectorView(discord.ui.View):
     """Interactive model selector with provider branding emojis."""
+
     def __init__(self, catalog, current_model, user_id):
         super().__init__(timeout=300)
         self.catalog = catalog
@@ -1314,21 +1406,27 @@ class ModelSelectorView(discord.ui.View):
 
     def _provider_emoji(self, provider):
         emojis = {
-            'openai': '🟢', 'anthropic': '🟣', 'google': '🔴',
-            'meta': '🟡', 'deepseek': '🟦', 'qwen': '🟪',
-            'mistral': '🟤', 'xai': '⚪', 'cohere': '🟧',
+            "openai": "🟢",
+            "anthropic": "🟣",
+            "google": "🔴",
+            "meta": "🟡",
+            "deepseek": "🟦",
+            "qwen": "🟪",
+            "mistral": "🟤",
+            "xai": "⚪",
+            "cohere": "🟧",
         }
-        return emojis.get(provider.lower(), '🔘')
+        return emojis.get(provider.lower(), "🔘")
 
     def _model_desc(self, provider, m_id):
         descs = {
-            'openrouter/auto': 'Automatic selection',
-            'openai/gpt-4o-mini': 'GPT-4o Mini (OpenAI)',
-            'openai/gpt-4o': 'GPT-4o (OpenAI)',
-            'openai/gpt-4.1': 'GPT-4.1 (OpenAI)',
-            'anthropic/claude-sonnet-4.5': 'Claude Sonnet 4.5 (Anthropic)',
-            'meta-llama/llama-3.3-70b-instruct': 'Llama 3.3 70B (Meta)',
-            'deepseek/deepseek-chat': 'DeepSeek Chat',
+            "openrouter/auto": "Automatic selection",
+            "openai/gpt-4o-mini": "GPT-4o Mini (OpenAI)",
+            "openai/gpt-4o": "GPT-4o (OpenAI)",
+            "openai/gpt-4.1": "GPT-4.1 (OpenAI)",
+            "anthropic/claude-sonnet-4.5": "Claude Sonnet 4.5 (Anthropic)",
+            "meta-llama/llama-3.3-70b-instruct": "Llama 3.3 70B (Meta)",
+            "deepseek/deepseek-chat": "DeepSeek Chat",
         }
         return descs.get(f"{provider} {m_id}", f"{provider} model")[:40]
 
@@ -1338,7 +1436,7 @@ class ModelSelectorView(discord.ui.View):
             for m_id in models:
                 all_models.append((provider, m_id))
         all_models.sort(key=lambda x: x[1])
-        all_models = all_models[:self.per_page]
+        all_models = all_models[: self.per_page]
         options = []
         for provider, m_id in all_models:
             is_free = m_id == "openrouter/free"
@@ -1348,7 +1446,8 @@ class ModelSelectorView(discord.ui.View):
             value = m_id
             options.append(
                 discord.SelectOption(
-                    label=label[:90], value=value,
+                    label=label[:90],
+                    value=value,
                     description=self._model_desc(provider, m_id)[:50],
                     default=m_id == self.current_model,
                 )
@@ -1358,10 +1457,11 @@ class ModelSelectorView(discord.ui.View):
     async def on_select(self, interaction):
         selected_value = self.children[0].values[0]
         from core import db
+
         await db.execute(
             "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?)"
             "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
-            (self.user_id, selected_value, int(time.time()))
+            (self.user_id, selected_value, int(time.time())),
         )
         self.current_model = selected_value
         self.options = self._build_options()
@@ -1379,10 +1479,13 @@ class ModelSelectorView(discord.ui.View):
             self.options = self._build_options()
             self.children[0].options = self.options
         embed = discord.Embed(
-            title="📚 Model Catalog", description=f"Page {self.page + 1} - Browse models",
+            title="📚 Model Catalog",
+            description=f"Page {self.page + 1} - Browse models",
             color=EMBER,
         )
-        self.children[0].placeholder = f"Select model (page {self.page + 1})"  # , view=self
+        self.children[
+            0
+        ].placeholder = f"Select model (page {self.page + 1})"  # , view=self
         await interaction.response.edit_message(embed=embed, view=self)
 
     async def on_next(self, interaction):
@@ -1393,19 +1496,24 @@ class ModelSelectorView(discord.ui.View):
             self.options = self._build_options()
             self.children[0].options = self.options
         embed = discord.Embed(
-            title="📚 Model Catalog", description=f"Page {self.page + 1} - Browse models",
+            title="📚 Model Catalog",
+            description=f"Page {self.page + 1} - Browse models",
             color=EMBER,
         )
-        self.children[0].placeholder = f"Select model (page {self.page + 1})"  # , view=self
+        self.children[
+            0
+        ].placeholder = f"Select model (page {self.page + 1})"  # , view=self
         await interaction.response.edit_message(embed=embed, view=self)
 
     async def on_refresh(self, interaction):
         from core import gateway
+
         self.catalog = await gateway.fetch_model_catalog()
         self.options = self._build_options()
         self.children[0].options = self.options
         embed = discord.Embed(
-            title="📚 Model Catalog", description="Live catalog refreshed",
+            title="📚 Model Catalog",
+            description="Live catalog refreshed",
             color=EMBER,
         )
         self.children[0].placeholder = "Select model"
@@ -1430,6 +1538,10 @@ class ModelSelectorView(discord.ui.View):
             selected = select.values[0]
             await self.on_select(interaction)
         else:
-            await interaction.response.send_message("No model selected.", ephemeral=True)
+            await interaction.response.send_message(
+                "No model selected.", ephemeral=True
+            )
+
+
 async def setup(bot):
     await bot.add_cog(AshenCog(bot))

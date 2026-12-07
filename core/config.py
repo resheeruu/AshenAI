@@ -36,17 +36,21 @@ OPENROUTER_DEFAULT_MODEL = "openrouter/free"
 OPENROUTER_FREE_ONLY = True
 
 # --- OpenRouter OAuth PKCE Configuration ---
-# For personal OpenRouter OAuth authentication (connect-openrouter)
+# For personal OpenRouter OAuth authentication (the /setup -> OpenRouter -> Connect with OAuth path)
 # These are derived from environment, never hardcoded
 OPENROUTER_OAUTH_CLIENT_ID = os.getenv("OPENROUTER_OAUTH_CLIENT_ID", "")
 OPENROUTER_OAUTH_CLIENT_SECRET = os.getenv("OPENROUTER_OAUTH_CLIENT_SECRET", "")
-OPENROUTER_OAUTH_REDIRECT_URI = os.getenv("OPENROUTER_OAUTH_REDIRECT_URI", "http://localhost:8080/callback")
+OPENROUTER_OAUTH_REDIRECT_URI = os.getenv(
+    "OPENROUTER_OAUTH_REDIRECT_URI", "http://localhost:8080/callback"
+)
 OPENROUTER_OAUTH_SCOPE = os.getenv("OPENROUTER_OAUTH_SCOPE", "read write")
 OPENROUTER_OAUTH_STATE_TTL = _int("OPENROUTER_OAUTH_STATE_TTL", 300)  # seconds
 OPENROUTER_OAUTH_VERIFIER_TTL = _int("OPENROUTER_OAUTH_VERIFIER_TTL", 600)
 
 # OAuth Gateway configuration
-OPENROUTER_OAUTH_GATEWAY_URL = os.getenv("OPENROUTER_OAUTH_GATEWAY_URL", "")  # Public HTTPS URL for the OAuth callback gateway
+OPENROUTER_OAUTH_GATEWAY_URL = os.getenv(
+    "OPENROUTER_OAUTH_GATEWAY_URL", ""
+)  # Public HTTPS URL for the OAuth callback gateway
 
 # OAuth storage in DB
 OPENROUTER_OAUTH_USERS = "__openrouter_oauth_users__"  # internal reference
