@@ -439,7 +439,8 @@ Rewritten to compile cleanly under `tsc --strict` (verified with
 
 - `/models` and `/set-model` are also dead code, for the same reason: they are
   methods decorated with `@app_commands.command` inside `class CatchupView`.
-  They were never registered. They were out of scope for this round and remain.
+  They were never registered. **Fixed in this session** by moving them into
+  `AshenCog`. No `@app_commands.command` now remains inside `CatchupView`.
 
 ---
 
