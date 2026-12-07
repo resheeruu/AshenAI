@@ -1,0 +1,33 @@
+# AshenAI OAuth Gateway - Cloudflare Workers Configuration
+
+[workers]
+name = "ashenai-oauth-gateway"
+type = "javascript"
+
+# Compatibility flags for broader API support
+compatibility_flags = ["nodejs", "es2020"]
+
+[[kv_namespaces]]
+binding = "KV_NAMESPACE"
+vanity = "oauth-sessions"
+
+[[d1_databases]]
+binding = "DB_D1"
+database_name = "ashenai-oauth-credentials"
+table_name = "credentials"
+
+[env]
+# OAuth credentials (from OpenRouter dashboard)
+OPENROUTER_OAUTH_CLIENT_ID = ""
+OPENROUTER_OAUTH_CLIENT_SECRET = ""
+OPENROUTER_OAUTH_REDIRECT_URI = ""
+OPENROUTER_OAUTH_SCOPE = "read write"
+
+# Gateway secrets (32-byte random secret for state signing)
+OAUTH_SECRET = ""
+
+# Optional: Override gateway URL if needed
+# OPENROUTER_OAUTH_GATEWAY_URL = ""
+
+# Production security: do not commit real secrets to version control
+# Use `npx wrangler secret put OAUTH_SECRET --account ID` etc.

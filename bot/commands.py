@@ -1297,5 +1297,139 @@ class CatchupView(discord.ui.View):
         )
         await interaction.response.send_message(f"Your model is set to {model}.", ephemeral=True)
 
+
+
+# --- Model Selector View ---
+
+class ModelSelectorView(discord.ui.View):
+    """Interactive model selector with provider branding emojis."""
+    def __init__(self, catalog, current_model, user_id):
+        super().__init__(timeout=300)
+        self.catalog = catalog
+        self.current_model = current_model
+        self.user_id = user_id
+        self.page = 0
+        self.per_page = 10
+        self.options = self._build_options()
+
+    def _provider_emoji(self, provider):
+        emojis = {
+            'openai': '🟢', 'anthropic': '🟣', 'google': '🔴',
+            'meta': '🟡', 'deepseek': '🟦', 'qwen': '🟪',
+            'mistral': '🟤', 'xai': '⚪', 'cohere': '🟧',
+        }
+        return emojis.get(provider.lower(), '🔘')
+
+    def _model_desc(self, provider, m_id):
+        descs = {
+            'openrouter/auto': 'Automatic selection',
+            'openai/gpt-4o-mini': 'GPT-4o Mini (OpenAI)',
+            'openai/gpt-4o': 'GPT-4o (OpenAI)',
+            'openai/gpt-4.1': 'GPT-4.1 (OpenAI)',
+            'anthropic/claude-sonnet-4.5': 'Claude Sonnet 4.5 (Anthropic)',
+            'meta-llama/llama-3.3-70b-instruct': 'Llama 3.3 70B (Meta)',
+            'deepseek/deepseek-chat': 'DeepSeek Chat',
+        }
+        return descs.get(f"{provider} {m_id}", f"{provider} model")[:40]
+
+    def _build_options(self):
+        all_models = []
+        for provider, models in self.catalog.items():
+            for m_id in models:
+                all_models.append((provider, m_id))
+        all_models.sort(key=lambda x: x[1])
+        all_models = all_models[:self.per_page]
+        options = []
+        for provider, m_id in all_models:
+            is_free = m_id == "openrouter/free"
+            emoji = "🆓" if is_free else "💰"
+            pe = self._provider_emoji(provider)
+            label = f"{pe} {provider} {m_id}"
+            value = m_id
+            options.append(
+                discord.SelectOption(
+                    label=label[:90], value=value,
+                    description=self._model_desc(provider, m_id)[:50],
+                    default=m_id == self.current_model,
+                )
+            )
+        return options
+
+    async def on_select(self, interaction):
+        selected_value = self.children[0].values[0]
+        from core import db
+        await db.execute(
+            "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?)"
+            "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
+            (self.user_id, selected_value, int(time.time()))
+        )
+        self.current_model = selected_value
+        self.options = self._build_options()
+        self.children[0].options = self.options
+        embed = discord.Embed(
+            title="✅ Model Selected",
+            description=f"Your model is now set to **{selected_value}**",
+            color=EMBER,
+        )
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    async def on_previous(self, interaction):
+        if self.page > 0:
+            self.page -= 1
+            self.options = self._build_options()
+            self.children[0].options = self.options
+        embed = discord.Embed(
+            title="📚 Model Catalog", description=f"Page {self.page + 1} - Browse models",
+            color=EMBER,
+        )
+        self.children[0].placeholder = f"Select model (page {self.page + 1})"  # , view=self
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    async def on_next(self, interaction):
+        total_models = sum(len(models) for models in self.catalog.values())
+        max_pages = max(1, (total_models // self.per_page) + 1)
+        if self.page < max_pages - 1:
+            self.page += 1
+            self.options = self._build_options()
+            self.children[0].options = self.options
+        embed = discord.Embed(
+            title="📚 Model Catalog", description=f"Page {self.page + 1} - Browse models",
+            color=EMBER,
+        )
+        self.children[0].placeholder = f"Select model (page {self.page + 1})"  # , view=self
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    async def on_refresh(self, interaction):
+        from core import gateway
+        self.catalog = await gateway.fetch_model_catalog()
+        self.options = self._build_options()
+        self.children[0].options = self.options
+        embed = discord.Embed(
+            title="📚 Model Catalog", description="Live catalog refreshed",
+            color=EMBER,
+        )
+        self.children[0].placeholder = "Select model"
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    @discord.ui.button(label="◀ Prev", style=discord.ButtonStyle.secondary)
+    async def previous_button(self, interaction, button):
+        await self.on_previous(interaction)
+
+    @discord.ui.button(label="Next ▶", style=discord.ButtonStyle.secondary)
+    async def next_button(self, interaction, button):
+        await self.on_next(interaction)
+
+    @discord.ui.button(label="🔄 Refresh", style=discord.ButtonStyle.success)
+    async def refresh_button(self, interaction, button):
+        await self.on_refresh(interaction)
+
+    @discord.ui.button(label="✅ Set Model", style=discord.ButtonStyle.primary)
+    async def set_model_button(self, interaction, button):
+        select = self.children[0]
+        if select.values:
+            selected = select.values[0]
+            await self.on_select(interaction)
+        else:
+            await interaction.response.send_message("No model selected.", ephemeral=True)
 async def setup(bot):
     await bot.add_cog(AshenCog(bot))

@@ -90,11 +90,19 @@ async def load_setup(user_id: int) -> dict:
 
 
 async def record_usage(user_id, provider, model, usage, status: str, latency_ms=None) -> None:
+    # Determine request source based on provider/model for billing isolation
+    if provider == "openrouter" and model == "openrouter/free":
+        request_source = "global_free"
+    elif provider == "openrouter":
+        request_source = "personal_openrouter"
+    else:
+        request_source = "personal_byok"
+    
     inp, out = usage if usage else (None, None)
     await db.execute(
-        "INSERT INTO usage(user_id, provider, model, input_tokens, output_tokens, status, latency_ms, created_at) "
-        "VALUES(?,?,?,?,?,?,?,?)",
-        (user_id, provider, model, inp, out, status, latency_ms, int(time.time())),
+        "INSERT INTO usage(user_id, provider, model, input_tokens, output_tokens, status, latency_ms, request_source, created_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?)",
+        (user_id, provider, model, inp, out, status, latency_ms, request_source, int(time.time())),
     )
 
 

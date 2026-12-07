@@ -77,6 +77,39 @@ async def _lines(resp):
         yield raw.decode("utf-8", "ignore")
 
 
+
+# --- Model Catalog ---
+
+async def fetch_model_catalog(provider: str | None = None) -> dict[str, list[str]]:
+    """Fetch the live model catalog from OpenRouter."""
+    if not config.OPENROUTER_API_KEY:
+        return {}
+    try:
+        timeout = aiohttp.ClientTimeout(total=30)
+        async with session.get(
+            "https://openrouter.ai/api/v1/models",
+            headers={
+                "Authorization": f"Bearer {config.OPENROUTER_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            timeout=timeout,
+        ) as resp:
+            if resp.status != 200:
+                return {}
+            models_data = await resp.json()
+            catalog: dict[str, list[str]] = {}
+            for model_info in models_data:
+                p_name = model_info.get("provider", "")
+                m_id = model_info.get("id", "")
+                if p_name and m_id:
+                    catalog.setdefault(p_name, []).append(m_id)
+            if provider:
+                return {provider: catalog.get(provider, [])}
+            return catalog
+    except Exception as e:
+        log.warning("Failed to fetch model catalog: %s", e)
+        return {}
+
 async def stream_chat(session: aiohttp.ClientSession, provider: str, model: str, api_key: str, messages: list):
     """Async generator of ("delta", text) and ("usage", (in, out)) events."""
     # Free-only mode check

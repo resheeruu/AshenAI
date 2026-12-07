@@ -202,7 +202,11 @@ class AshenBot(commands.Bot):
             "Online as %s (gateway: %s)", self.user, config.BIFROST_URL or "direct mode"
         )
 
-    async def close(self):
+    
+    # Rich Presence setup
+    # Set bot's Discord activity/status
+    # This shows the bot's current mode in Discord user clients
+async def close(self):
         for task in (self.maint_task, self.qotd_task):
             if task:
                 task.cancel()
