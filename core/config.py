@@ -34,6 +34,22 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 OPENROUTER_DEFAULT_PROVIDER = "openrouter"
 OPENROUTER_DEFAULT_MODEL = "openrouter/free"
 OPENROUTER_FREE_ONLY = True
+
+# --- OpenRouter OAuth PKCE Configuration ---
+# For personal OpenRouter OAuth authentication (connect-openrouter)
+# These are derived from environment, never hardcoded
+OPENROUTER_OAUTH_CLIENT_ID = os.getenv("OPENROUTER_OAUTH_CLIENT_ID", "")
+OPENROUTER_OAUTH_CLIENT_SECRET = os.getenv("OPENROUTER_OAUTH_CLIENT_SECRET", "")
+OPENROUTER_OAUTH_REDIRECT_URI = os.getenv("OPENROUTER_OAUTH_REDIRECT_URI", "http://localhost:8080/callback")
+OPENROUTER_OAUTH_SCOPE = os.getenv("OPENROUTER_OAUTH_SCOPE", "read write")
+OPENROUTER_OAUTH_STATE_TTL = _int("OPENROUTER_OAUTH_STATE_TTL", 300)  # seconds
+OPENROUTER_OAUTH_VERIFIER_TTL = _int("OPENROUTER_OAUTH_VERIFIER_TTL", 600)  # seconds
+
+# OAuth storage in DB
+OPENROUTER_OAUTH_USERS = "__openrouter_oauth_users__"  # internal reference
+
+# Global free AI defaults (already above)
+
 OPENROUTER_GLOBAL_REQUEST_CAP = _int("OPENROUTER_GLOBAL_REQUEST_CAP", 100)
 OPENROUTER_GLOBAL_TOKEN_CAP = _int("OPENROUTER_GLOBAL_TOKEN_CAP", 50000)
 OPENROUTER_GLOBAL_CONCURRENT = _int("OPENROUTER_GLOBAL_CONCURRENT", 10)

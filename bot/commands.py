@@ -1207,5 +1207,95 @@ class CatchupView(discord.ui.View):
         self.stop()
 
 
+
+    @app_commands.command(name="connect-openrouter", description="Connect your OpenRouter account via OAuth")
+    async def connect_openrouter_cmd(self, interaction: discord.Interaction):
+        if config.OWNER_ID is None or interaction.user.id != config.OWNER_ID:
+            await interaction.response.send_message("This command is for the bot owner.", ephemeral=True)
+            return
+        # Generate PKCE parameters
+        import os, base64, hashlib, urllib.parse
+        code_verifier = base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode("ascii")
+        code_challenge = base64.urlsafe_b64encode(
+            hashlib.sha256(code_verifier.encode("ascii")).digest()
+        ).rstrip(b"=").decode("ascii")
+        from core import db
+        now = int(time.time())
+        # Store verifier and challenge
+        await db.execute(
+            "INSERT INTO meta(key, value) VALUES(?, ?) "            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (f"openrouter_pkce_verifier:{interaction.user.id}", code_verifier),
+        )
+        await db.execute(
+            "INSERT INTO meta(key, value) VALUES(?, ?) "            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (f"openrouter_pkce_challenge:{interaction.user.id}", code_challenge),
+        )
+        # Build authorization URL
+        auth_params = {
+            "client_id": config.OPENROUTER_OAUTH_CLIENT_ID,
+            "response_type": "code",
+            "redirect_uri": config.OPENROUTER_OAUTH_REDIRECT_URI,
+            "scope": config.OPENROUTER_OAUTH_SCOPE,
+            "state": str(interaction.user.id),
+            "code_challenge": code_challenge,
+            "code_challenge_method": "S256",
+        }
+        auth_url = "https://openrouter.ai/api/v1/authorize?" + urllib.parse.urlencode(auth_params)
+        # Store the auth attempt
+        await db.execute(
+            "INSERT INTO meta(key, value) VALUES(?, ?) "            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (f"openrouter_auth:{interaction.user.id}", now),
+        )
+        # Send user to OpenRouter
+        embed = discord.Embed(
+            title="OpenRouter OAuth Authorization",
+            description=(            "1. Click the button below to sign in with your OpenRouter account"            "2. Authorize AshenAI to access your account"            "3. You will be redirected back here",
+            f"Authorization URL: {auth_url}"        ),
+        color=EMBER,
+        )
+        view = discord.ui.View(timeout=300)
+        view.add_item(discord.ui.Button(
+            label="Sign in with OpenRouter",
+            style=discord.ButtonStyle.url,
+            url=auth_url
+        ))
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    @app_commands.command(name="disconnect-openrouter", description="Disconnect your OpenRouter OAuth account")
+    async def disconnect_openrouter_cmd(self, interaction: discord.Interaction):
+        if config.OWNER_ID is None or interaction.user.id != config.OWNER_ID:
+            await interaction.response.send_message("This command is for the bot owner.", ephemeral=True)
+            return
+        from core import db, vault
+        await db.execute("DELETE FROM meta WHERE key LIKE \"openrouter_pkce_%\"")
+        await db.execute("DELETE FROM meta WHERE key LIKE \"openrouter_auth_%\"")
+        row = await db.fetchone("SELECT provider, model FROM users WHERE user_id=?", (interaction.user.id,))
+        if row and row["provider"] == "openrouter":
+            await db.execute("UPDATE users SET provider=NULL, model=NULL WHERE user_id=?", (interaction.user.id,))
+            await db.execute("DELETE FROM user_keys WHERE user_id=? AND provider=?", (interaction.user.id, "openrouter"))
+        await interaction.response.send_message("Your OpenRouter OAuth connection has been disconnected.", ephemeral=True)
+
+    @app_commands.command(name="models", description="View your model selection")
+    async def models_cmd(self, interaction: discord.Interaction):
+        from core import db
+        row = await db.fetchone("SELECT provider, model FROM users WHERE user_id=?", (interaction.user.id,))
+        current_provider = row["provider"] if row and row["provider"] else None
+        current_model = row["model"] if row and row["model"] else None
+        lines = [
+            f"Current provider: {current_provider or None}",
+            f"Current model: {current_model or None}",
+        ]
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    @app_commands.command(name="set-model", description="Set your OpenRouter model")
+    @app_commands.describe(model="Model name")
+    async def set_model_cmd(self, interaction: discord.Interaction, model: str):
+        from core import db
+        await db.execute(
+            "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?)"            "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
+            (interaction.user.id, model, int(time.time()))
+        )
+        await interaction.response.send_message(f"Your model is set to {model}.", ephemeral=True)
+
 async def setup(bot):
     await bot.add_cog(AshenCog(bot))
