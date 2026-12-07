@@ -12,6 +12,7 @@ import logging
 import aiohttp
 
 from . import config
+from . import db
 from .sse import AnthropicParser, parse_openai_line
 
 log = logging.getLogger("ashen.gateway")
@@ -78,6 +79,12 @@ async def _lines(resp):
 
 async def stream_chat(session: aiohttp.ClientSession, provider: str, model: str, api_key: str, messages: list):
     """Async generator of ("delta", text) and ("usage", (in, out)) events."""
+    # Free-only mode check
+    if config.OPENROUTER_FREE_ONLY and provider == "openrouter" and model != "openrouter/free":
+        raise GatewayError(
+            "Free-only mode: requested model is not a free model. "
+            "Use /provider /model to configure a different provider, or disable FREE_ONLY mode."
+        )
     timeout = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=config.REQUEST_TIMEOUT)
     try:
         if provider == "anthropic" and not config.BIFROST_URL:
@@ -144,3 +151,38 @@ async def complete(session, provider: str, model: str, api_key: str, messages: l
         else:
             usage = val
     return "".join(parts), usage
+
+# --- Centralized Provider Resolution ---
+
+async def _get_user_provider_async(user_id: int):
+    """Async version that uses db.fetchone()."""
+    row = await db.fetchone(
+        "SELECT provider, model FROM users WHERE user_id=?",
+        (user_id,),
+    )
+    if row and row["provider"] and row["model"]:
+        return row["provider"], row["model"]
+    return None, None
+
+async def resolve_provider(user_id: int, guild_id: int | None = None):
+    """
+    Resolve which AI provider/model to use.
+    
+    Priority:
+    1. If user has valid personal provider configuration → use personal
+    2. If user has never configured personal provider → use global OpenRouter free
+    3. If neither configured → return (None, None)
+    
+    Important: A configured user's failed/invalid personal key must NOT
+    silently fall back to the global key. Personal provider selection must
+    continue working. All AI features must use this resolver.
+    """
+    personal_provider, personal_model = await _get_user_provider_async(user_id)
+    
+    if personal_provider and personal_model:
+        # User has personal config - use it
+        return personal_provider, personal_model
+    
+    # No personal config - use global OpenRouter free
+    from . import config as cfg
+    return cfg.OPENROUTER_DEFAULT_PROVIDER, cfg.OPENROUTER_DEFAULT_MODEL

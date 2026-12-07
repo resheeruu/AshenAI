@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS usage(
   output_tokens INTEGER,
   status TEXT NOT NULL,
   latency_ms INTEGER,
+request_source TEXT NOT NULL DEFAULT "personal",
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_usage ON usage(user_id, created_at);

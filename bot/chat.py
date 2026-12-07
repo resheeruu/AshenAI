@@ -51,16 +51,40 @@ async def load_key(user_id: int, provider: str) -> str:
 
 
 async def load_setup(user_id: int) -> dict:
+    from core.gateway import resolve_provider
+    
+    provider, model = await resolve_provider(user_id)
+    
+    if not provider:
+        raise UserError("No AI provider configured. Use /setup to configure a personal provider,")
+    
+    # Load the key for the resolved provider.
+    # For global openrouter/free mode, use the OPENROUTER_API_KEY from env instead of
+    # a per-user saved key (since global mode doesn't store individual keys).
+    if provider == "openrouter" and model == "openrouter/free":
+        # Global free mode: use the API key from environment
+        import os
+        key = os.getenv("OPENROUTER_API_KEY", "")
+        if not key:
+            raise UserError(
+                "Global free mode is configured but OPENROUTER_API_KEY is not set. "
+                "Contact the bot owner to set the global API key."
+            )
+    else:
+        # Personal provider: use the saved encrypted key
+        key = await load_key(user_id, provider)
+    
+    # Get personality from users table (may be None if using global mode)
     row = await db.fetchone(
-        "SELECT provider, model, personality, custom_prompt FROM users WHERE user_id=?", (user_id,)
+        "SELECT personality, custom_prompt FROM users WHERE user_id=?", (user_id,)
     )
-    if not row or not row["provider"] or not row["model"]:
-        raise UserError("Run `/setup` first to choose a provider, a model and add your API key.")
-    key = await load_key(user_id, row["provider"])
+    personality = row["personality"] if row and row["personality"] else None
+    custom_prompt = row["custom_prompt"] if row and row["custom_prompt"] else None
+    
     return {
-        "provider": row["provider"],
-        "model": row["model"],
-        "system": personalities.get(row["personality"], row["custom_prompt"]),
+        "provider": provider,
+        "model": model,
+        "system": personalities.get(personality, custom_prompt) if personality or custom_prompt else "",
         "key": key,
     }
 

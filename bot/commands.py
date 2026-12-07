@@ -873,6 +873,90 @@ class AshenCog(commands.Cog):
             lines.append(f"-# {p['provider']}: {p['n']} requests, {p['failed']} failed")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
+    # ----- global provider controls (owner only) -----
+
+    @app_commands.command(
+        name="global_status", description="View global OpenRouter provider status"
+    )
+    async def global_status_cmd(self, interaction: discord.Interaction):
+        if config.OWNER_ID is None or interaction.user.id != config.OWNER_ID:
+            await interaction.response.send_message(
+                "This command is for the bot owner.", ephemeral=True
+            )
+            return
+        lines = [
+            "**Global OpenRouter Configuration:**",
+            f"- Provider: {config.OPENROUTER_DEFAULT_PROVIDER}",
+            f"- Model: {config.OPENROUTER_DEFAULT_MODEL}",
+            f"- Free-only mode: {config.OPENROUTER_FREE_ONLY}",
+            f"- Global request cap: {config.OPENROUTER_GLOBAL_REQUEST_CAP} per day",
+            f"- Global token cap: {config.OPENROUTER_GLOBAL_TOKEN_CAP} per day",
+            f"- Global concurrent limit: {config.OPENROUTER_GLOBAL_CONCURRENT}",
+            "",
+            "-# Users without personal providers use the global free option.",
+            "-# Users with personal providers configured use their own keys.",
+        ]
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    @app_commands.command(
+        name="set_global_request_limit",
+        description="Set global daily request limit (owner only)",
+    )
+    @app_commands.describe(limit="New global daily request limit")
+    async def set_global_request_limit_cmd(
+        self, interaction: discord.Interaction, limit: int
+    ):
+        if config.OWNER_ID is None or interaction.user.id != config.OWNER_ID:
+            await interaction.response.send_message(
+                "This command is for the bot owner.", ephemeral=True
+            )
+            return
+        await interaction.response.send_message(
+            f"Global request limit is currently {config.OPENROUTER_GLOBAL_REQUEST_CAP} per day. "
+            "To change it, modify the OPENROUTER_GLOBAL_REQUEST_CAP value in the .env file "
+            "and restart the bot.",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="set_global_token_limit",
+        description="Set global daily token budget (owner only)",
+    )
+    @app_commands.describe(limit="New global daily token budget")
+    async def set_global_token_limit_cmd(
+        self, interaction: discord.Interaction, limit: int
+    ):
+        if config.OWNER_ID is None or interaction.user.id != config.OWNER_ID:
+            await interaction.response.send_message(
+                "This command is for the bot owner.", ephemeral=True
+            )
+            return
+        await interaction.response.send_message(
+            f"Global token budget is currently {config.OPENROUTER_GLOBAL_TOKEN_CAP} per day. "
+            "To change it, modify the OPENROUTER_GLOBAL_TOKEN_CAP value in the .env file "
+            "and restart the bot.",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="toggle_free_mode",
+        description="Enable/disable free-only mode (owner only)",
+    )
+    async def toggle_free_mode_cmd(
+        self, interaction: discord.Interaction, enabled: bool
+    ):
+        if config.OWNER_ID is None or interaction.user.id != config.OWNER_ID:
+            await interaction.response.send_message(
+                "This command is for the bot owner.", ephemeral=True
+            )
+            return
+        await interaction.response.send_message(
+            f"Free-only mode is currently {config.OPENROUTER_FREE_ONLY}. "
+            "To toggle it, modify the OPENROUTER_FREE_ONLY value in the .env file "
+            "and restart the bot.",
+            ephemeral=True,
+        )
+
     @commands.Cog.listener()
     async def on_guild_remove(self, guild: discord.Guild):
         await db.execute("DELETE FROM guild_settings WHERE guild_id=?", (guild.id,))
@@ -933,8 +1017,11 @@ class AshenCog(commands.Cog):
             title="AshenAI",
             color=EMBER,
             description=(
-                "Free bot. **You bring your own API key** and pay your AI provider directly.\n\n"
-                "**Start:** `/setup`\n"
+                "Free bot. Every user brings their own API key. One bot, many providers "
+                "(OpenAI, Anthropic, Google, Groq, DeepSeek, Mistral and more via OpenRouter) — "
+                "each user pays their own AI provider directly. You never pay for anyone else's usage.\n\n"
+                "**Start:** `/setup` to configure a personal provider, or just start chatting — "
+                "users without a personal key use the shared global free option (`openrouter/free`).\n\n"
                 "**Talk:** `/chat`, `/ask`, or @mention me. In DMs just type. "
                 "Under each answer: Regenerate, Shorter, Continue, 👍/👎, Stop, Delete.\n"
                 "**Fun:** `/compare`, `/character create` then `/character say`\n"
@@ -942,7 +1029,9 @@ class AshenCog(commands.Cog):
                 "**Account:** `/usage`, `/export`, `/retention`, `/status`, `/feedback`, `/revoke`, `/deletedata`\n"
                 "**Right-click a message:** Apps > Summarize / Translate\n\n"
                 "🔒 Your key is typed in a private window, stored encrypted, never shown again, "
-                "and server admins cannot see it."
+                "and server admins cannot see it.\n"
+                "-# Global free AI (`openrouter/free`) is available if you have not configured a personal key. "
+                "Shared limits apply; the service may become temporarily unavailable."
             ),
         )
         await interaction.response.send_message(embed=e, ephemeral=True)

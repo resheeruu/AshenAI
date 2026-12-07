@@ -1,4 +1,5 @@
 """All settings come from environment variables (.env). Nothing secret is hardcoded."""
+
 import base64
 import os
 
@@ -27,6 +28,15 @@ MAX_INPUT_CHARS = min(_int("MAX_INPUT_CHARS", 4000), 4000)
 MAX_PARALLEL = max(1, _int("MAX_PARALLEL", 3))
 DEV_GUILD_ID = _int("DEV_GUILD_ID", 0)
 OWNER_ID = _int("OWNER_ID", 0)
+
+# Global OpenRouter free provider configuration
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+OPENROUTER_DEFAULT_PROVIDER = "openrouter"
+OPENROUTER_DEFAULT_MODEL = "openrouter/free"
+OPENROUTER_FREE_ONLY = True
+OPENROUTER_GLOBAL_REQUEST_CAP = _int("OPENROUTER_GLOBAL_REQUEST_CAP", 100)
+OPENROUTER_GLOBAL_TOKEN_CAP = _int("OPENROUTER_GLOBAL_TOKEN_CAP", 50000)
+OPENROUTER_GLOBAL_CONCURRENT = _int("OPENROUTER_GLOBAL_CONCURRENT", 10)
 
 
 def master_key() -> bytes:
