@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Center - AshenAI Dashboard</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔥%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/dashboard.css" />
+  </head>
+  <body>
+    <div class="dashboard">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <span class="icon">🔥</span>
+          <span>AshenAI</span>
+        </div>
+        <nav>
+          <div class="nav-section">
+            <div class="nav-section-title">Main</div>
+            <a href="index.html" class="nav-item"
+              ><span class="icon">📊</span> Overview</a
+            >
+            <a href="keys.html" class="nav-item"
+              ><span class="icon">🔑</span> Keys</a
+            >
+            <a href="model.html" class="nav-item"
+              ><span class="icon">🤖</span> Model</a
+            >
+            <a href="insights.html" class="nav-item"
+              ><span class="icon">📈</span> Insights</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Customize</div>
+            <a href="characters.html" class="nav-item"
+              ><span class="icon">🎭</span> Characters</a
+            >
+            <a href="personality.html" class="nav-item"
+              ><span class="icon">✨</span> Personality</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Privacy</div>
+            <a href="privacy.html" class="nav-item active"
+              ><span class="icon">🔒</span> Privacy Center</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Admin</div>
+            <a href="servers.html" class="nav-item"
+              ><span class="icon">🏠</span> Server Settings</a
+            >
+            <a href="owner.html" class="nav-item"
+              ><span class="icon">👑</span> Owner Insights</a
+            >
+          </div>
+        </nav>
+
+          <div class="sidebar-footer">
+            Not affiliated with Discord or any AI provider.
+          </div>
+
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main">
+        <header class="header">
+          <h1 class="header-title">Privacy Center</h1>
+          <div class="header-right">
+            <span class="badge badge-warn">Sample data</span>
+            <div class="provider-badge">
+              <span>🟢</span><span>openai/gpt-4o-mini</span>
+            </div>
+            <div class="avatar">A</div>
+          </div>
+        </header>
+
+        <div class="content">
+          <!-- What is stored -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">What we store about you</h2>
+            </div>
+            <div class="stats-grid">
+              <div class="stat-card">
+                <div class="stat-label">Messages</div>
+                <div class="stat-value">312</div>
+                <div class="stat-sub">Conversation history with the bot</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Saved keys</div>
+                <div class="stat-value">1</div>
+                <div class="stat-sub">Encrypted, never shown again</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Characters</div>
+                <div class="stat-value">3</div>
+                <div class="stat-sub">Characters you created</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Usage rows</div>
+                <div class="stat-value">287</div>
+                <div class="stat-sub">Counts only — no message text</div>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom: 0; max-width: 320px">
+              <label class="form-label">Keep history for</label>
+              <select class="form-input">
+                <option>30 days (default)</option>
+                <option>7 days</option>
+                <option>90 days</option>
+                <option>Until I delete it</option>
+              </select>
+              <div class="form-hint">
+                Older messages are deleted automatically. Usage counts are kept
+                for your insights charts.
+              </div>
+            </div>
+          </div>
+
+          <!-- Honest explanation -->
+          <div class="card" style="border-left: 4px solid var(--acc)">
+            <div style="display: flex; gap: 12px; align-items: flex-start">
+              <span style="font-size: 1.5rem">🔎</span>
+              <div>
+                <div style="font-weight: 600; margin-bottom: 4px">
+                  Where your messages go
+                </div>
+                <div style="color: var(--muted); font-size: 0.9rem">
+                  When you chat, your message and the recent history around it
+                  are sent to the AI provider you chose, using your own API key.
+                  They are also stored on the bot owner's server so memory,
+                  insights and reminders can work. Your API key is encrypted and
+                  is never included in an export.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Export my data</h2>
+              </div>
+              <p style="color: var(--muted); font-size: 0.9rem; margin-top: 0">
+                A file with your messages, characters, settings and usage
+                counts. Encrypted keys are never included.
+              </p>
+              <button class="btn">Download export</button>
+            </div>
+
+            <div class="card" style="border: 1px solid var(--bad)">
+              <div class="card-header">
+                <div class="card-title" style="color: var(--bad)">
+                  Delete everything
+                </div>
+              </div>
+              <p style="color: var(--muted); font-size: 0.9rem; margin-top: 0">
+                Removes your messages, keys, characters and usage history. This
+                cannot be undone.
+              </p>
+              <div class="form-group">
+                <input
+                  class="form-input"
+                  placeholder="Type DELETE to confirm"
+                  autocomplete="off"
+                />
+              </div>
+              <button class="btn btn-danger">Delete my data</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

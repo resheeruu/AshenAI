@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Owner Insights - AshenAI Dashboard</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔥%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/dashboard.css" />
+  </head>
+  <body>
+    <div class="dashboard">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <span class="icon">🔥</span>
+          <span>AshenAI</span>
+        </div>
+        <nav>
+          <div class="nav-section">
+            <div class="nav-section-title">Main</div>
+            <a href="index.html" class="nav-item"
+              ><span class="icon">📊</span> Overview</a
+            >
+            <a href="keys.html" class="nav-item"
+              ><span class="icon">🔑</span> Keys</a
+            >
+            <a href="model.html" class="nav-item"
+              ><span class="icon">🤖</span> Model</a
+            >
+            <a href="insights.html" class="nav-item"
+              ><span class="icon">📈</span> Insights</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Customize</div>
+            <a href="characters.html" class="nav-item"
+              ><span class="icon">🎭</span> Characters</a
+            >
+            <a href="personality.html" class="nav-item"
+              ><span class="icon">✨</span> Personality</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Privacy</div>
+            <a href="privacy.html" class="nav-item"
+              ><span class="icon">🔒</span> Privacy Center</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Admin</div>
+            <a href="servers.html" class="nav-item"
+              ><span class="icon">🏠</span> Server Settings</a
+            >
+            <a href="owner.html" class="nav-item active"
+              ><span class="icon">👑</span> Owner Insights</a
+            >
+          </div>
+        </nav>
+
+          <div class="sidebar-footer">
+            Not affiliated with Discord or any AI provider.
+          </div>
+
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main">
+        <header class="header">
+          <h1 class="header-title">Owner Insights</h1>
+          <div class="header-right">
+            <span class="badge badge-warn">Sample data</span>
+            <div class="provider-badge">
+              <span>🔒</span><span>Only you</span>
+            </div>
+            <div class="avatar">A</div>
+          </div>
+        </header>
+
+        <div class="content">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Active users (7 days)</div>
+              <div class="stat-value">64</div>
+              <div class="stat-sub">+9 vs previous week</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Requests (7 days)</div>
+              <div class="stat-value">2,418</div>
+              <div class="stat-sub">Across 9 providers</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Error rate</div>
+              <div class="stat-value">3.1%</div>
+              <div class="stat-sub">74 failed requests</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Median speed</div>
+              <div class="stat-value">1.4s</div>
+              <div class="stat-sub">Slowest 5%: 8.2s</div>
+            </div>
+          </div>
+
+          <!-- Setup funnel -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Setup funnel</h2>
+            </div>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Step</th>
+                  <th>People</th>
+                  <th style="width: 45%">Progress</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Added the bot</td>
+                  <td>210</td>
+                  <td>
+                    <div class="progress-bar">
+                      <div class="progress-fill" style="width: 100%"></div>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Finished /setup</td>
+                  <td>138</td>
+                  <td>
+                    <div class="progress-bar">
+                      <div class="progress-fill" style="width: 66%"></div>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Sent a first message</td>
+                  <td>121</td>
+                  <td>
+                    <div class="progress-bar">
+                      <div class="progress-fill" style="width: 58%"></div>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Came back the next day</td>
+                  <td>64</td>
+                  <td>
+                    <div class="progress-bar">
+                      <div class="progress-fill" style="width: 30%"></div>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="form-hint">
+              210 started, 138 finished setup. If that gap widens, fix the setup
+              flow first — model autocomplete and clearer error messages —
+              before adding features.
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px">
+            <!-- Failures by provider -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Failures by provider</h2>
+              </div>
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Provider</th>
+                    <th>Failed</th>
+                    <th>Usual reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>OpenAI</td>
+                    <td>31</td>
+                    <td><span class="badge badge-warn">Rate limit</span></td>
+                  </tr>
+                  <tr>
+                    <td>Anthropic</td>
+                    <td>22</td>
+                    <td><span class="badge badge-warn">Rate limit</span></td>
+                  </tr>
+                  <tr>
+                    <td>Gemini</td>
+                    <td>14</td>
+                    <td><span class="badge badge-bad">Bad model name</span></td>
+                  </tr>
+                  <tr>
+                    <td>Groq</td>
+                    <td>7</td>
+                    <td><span class="badge badge-bad">Key rejected</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Memory -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Bot memory</h2>
+              </div>
+              <div class="stat-value" style="margin-bottom: 4px">186 MB</div>
+              <div class="stat-sub" style="margin-top: 0">
+                of a 500 MB budget
+              </div>
+              <div class="progress-bar" style="margin-top: 16px">
+                <div class="progress-fill" style="width: 37%"></div>
+              </div>
+              <div class="form-hint">
+                Measured after startup with the gateway in direct mode. Bifrost
+                runs as a second process and adds its own usage — measure it
+                separately before raising the budget.
+              </div>
+              <table class="table" style="margin-top: 8px">
+                <tbody>
+                  <tr>
+                    <td>Bot process</td>
+                    <td>186 MB</td>
+                  </tr>
+                  <tr>
+                    <td>Bifrost process</td>
+                    <td>not measured</td>
+                  </tr>
+                  <tr>
+                    <td>SQLite database</td>
+                    <td>14 MB</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

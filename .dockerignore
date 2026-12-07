@@ -1,0 +1,23 @@
+# Never let local secrets or state into the image: `docker build` does not read
+# .gitignore, so .env and the SQLite database would otherwise be shipped inside
+# an image that gets pushed to Docker Hub.
+.env
+.env.*
+!.env.example
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+
+# Not needed at runtime.
+.git
+.github
+__pycache__/
+**/__pycache__/
+*.pyc
+tests/
+.ruff_cache/
+.vscode/
+.idea/
+.DS_Store

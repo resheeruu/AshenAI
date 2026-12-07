@@ -2,12 +2,14 @@ name: Build and push Docker image to Docker Hub
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
 
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -27,5 +29,5 @@ jobs:
           context: .
           push: true
           tags: |
-            your-docker-username/ashenai:latest
-            your-docker-username/ashenai:${{ github.sha }}
+            xykel/ashenai:latest
+            xykel/ashenai:${{ github.sha }}

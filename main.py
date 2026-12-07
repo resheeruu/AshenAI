@@ -186,6 +186,7 @@ class AshenBot(commands.Bot):
         await self.load_extension("bot.code_helper")
         await self.load_extension("bot.notes")
         await self.load_extension("bot.style")
+        await self.load_extension("bot.personality")
         await self.load_extension("bot.profiles")
         await self.load_extension("bot.privacy")
         if config.DEV_GUILD_ID:

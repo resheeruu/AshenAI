@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Privacy Notice — AshenAI</title>
+    <meta
+      name="description"
+      content="What AshenAI stores, where it goes, and how to control or delete it."
+    />
+    <meta name="theme-color" content="#121212" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%94%A5%3C/text%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --bg: #121212;
+        --card: #1e1e22;
+        --text: #e9ecef;
+        --muted: #adb5bd;
+        --line: #2b2d31;
+        --acc: #e8590c;
+        --acc2: #c2410c;
+        --on: #121212;
+        --r: 12px;
+        --font:
+          Inter, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+          sans-serif;
+        color-scheme: dark light;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme="dark"]) {
+          --bg: #fff9f4;
+          --card: #ffffff;
+          --text: #212529;
+          --muted: #495057;
+          --line: #e9ecef;
+          --acc2: #c2410c;
+        }
+      }
+      :root[data-theme="light"] {
+        --bg: #fff9f4;
+        --card: #ffffff;
+        --text: #212529;
+        --muted: #495057;
+        --line: #e9ecef;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.6 var(--font);
+      }
+      a {
+        color: var(--acc2);
+      }
+      @media (prefers-color-scheme: dark) {
+        a {
+          color: var(--acc);
+        }
+      }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      header.site {
+        position: sticky;
+        top: 0;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+        padding: 16px 0;
+      }
+      .brand {
+        font-weight: 700;
+        text-decoration: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      main {
+        padding: 40px 0;
+      }
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 0.2em;
+      }
+      .updated {
+        color: var(--muted);
+        font-size: 0.9rem;
+        margin-bottom: 2em;
+      }
+      h2 {
+        margin-top: 1.8em;
+        font-size: 1.25rem;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        padding: 20px;
+        margin: 1.5em 0;
+      }
+      ul {
+        padding-left: 1.2em;
+      }
+      li {
+        margin-bottom: 0.4em;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        margin-top: 40px;
+        padding: 24px 0;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+      .note {
+        font-size: 0.85rem;
+        color: var(--muted);
+        border-left: 3px solid var(--acc2);
+        padding-left: 12px;
+        margin: 1.5em 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site">
+      <div class="wrap"><a class="brand" href="index.html">🔥 AshenAI</a></div>
+    </header>
+    <main class="wrap">
+      <h1>Privacy Notice</h1>
+      <p class="updated">
+        Last updated: December 2026. Applies to the AshenAI Discord bot and this
+        website.
+      </p>
+
+      <p class="note">
+        This is a plain-language starting point, not legal advice. Have it
+        reviewed by a professional before relying on it for a public launch,
+        especially if your server may include children.
+      </p>
+
+      <h2>What we store</h2>
+      <div class="card">
+        <ul>
+          <li>Your Discord user ID</li>
+          <li>Your chosen provider, model and personality</li>
+          <li>
+            Your API key — encrypted (AES-256-GCM), never shown again once saved
+          </li>
+          <li>Your conversation history with the bot</li>
+          <li>Usage counts (requests and tokens)</li>
+          <li>Characters you create</li>
+        </ul>
+      </div>
+
+      <h2>What we do not do</h2>
+      <div class="card">
+        <ul>
+          <li>We do not sell your data or your keys.</li>
+          <li>We do not use your conversations to train AI.</li>
+          <li>We do not show ads.</li>
+        </ul>
+      </div>
+
+      <h2>Where it goes</h2>
+      <p>
+        When you chat, your messages and relevant history are sent to the AI
+        provider you chose, using your own API key. That provider's own privacy
+        terms apply to that data once it leaves AshenAI. Typing your key into
+        Discord's setup window means Discord's own servers briefly carry that
+        text too, since Discord has no password-style input field.
+      </p>
+
+      <h2>Who can see it</h2>
+      <p>
+        Server admins cannot see your API key or your private conversation
+        history. The person who runs this bot can technically access the stored
+        data on the server it runs on, but promises not to read it except to
+        diagnose a problem you report.
+      </p>
+
+      <h2>Your controls</h2>
+      <div class="card">
+        <ul>
+          <li><code>/reset</code> — clears your conversation history</li>
+          <li><code>/revoke</code> — deletes a saved API key</li>
+          <li>
+            <code>/deletedata</code> — deletes everything we hold about you
+          </li>
+          <li>
+            <code>/privacy</code> — shows exactly what is currently stored about
+            you, with export
+          </li>
+        </ul>
+      </div>
+
+      <h2>Costs</h2>
+      <p>
+        AshenAI itself is free. Your AI provider bills you directly for your own
+        usage.
+      </p>
+
+      <h2>Server admins and shared features</h2>
+      <p>
+        Right-click actions such as Summarize send the selected message's text
+        to the AI provider <em>you</em> chose, which may include text originally
+        written by someone else in the server. Admins can restrict where the bot
+        answers and can turn optional features off.
+      </p>
+
+      <h2>Changes to this notice</h2>
+      <p>
+        If this notice changes in a way that matters, we'll note the date above
+        and, where practical, announce it in the support server.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        Open an issue on the
+        <a
+          href="https://github.com/resheeruu/AshenAI"
+          target="_blank"
+          rel="noopener"
+          >GitHub repository</a
+        >. A support-server link will be added here once one exists.
+      </p>
+    </main>
+    <footer>
+      <div class="wrap">
+        <a href="index.html">← Back to AshenAI</a> ·
+        <a href="terms.html">Terms</a>
+        <p style="margin: 12px 0 0">
+          Not affiliated with Discord or any AI provider.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

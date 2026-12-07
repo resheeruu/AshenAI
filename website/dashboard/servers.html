@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Server Settings - AshenAI Dashboard</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔥%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/dashboard.css" />
+  </head>
+  <body>
+    <div class="dashboard">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <span class="icon">🔥</span>
+          <span>AshenAI</span>
+        </div>
+        <nav>
+          <div class="nav-section">
+            <div class="nav-section-title">Main</div>
+            <a href="index.html" class="nav-item"
+              ><span class="icon">📊</span> Overview</a
+            >
+            <a href="keys.html" class="nav-item"
+              ><span class="icon">🔑</span> Keys</a
+            >
+            <a href="model.html" class="nav-item"
+              ><span class="icon">🤖</span> Model</a
+            >
+            <a href="insights.html" class="nav-item"
+              ><span class="icon">📈</span> Insights</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Customize</div>
+            <a href="characters.html" class="nav-item"
+              ><span class="icon">🎭</span> Characters</a
+            >
+            <a href="personality.html" class="nav-item"
+              ><span class="icon">✨</span> Personality</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Privacy</div>
+            <a href="privacy.html" class="nav-item"
+              ><span class="icon">🔒</span> Privacy Center</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Admin</div>
+            <a href="servers.html" class="nav-item active"
+              ><span class="icon">🏠</span> Server Settings</a
+            >
+            <a href="owner.html" class="nav-item"
+              ><span class="icon">👑</span> Owner Insights</a
+            >
+          </div>
+        </nav>
+
+          <div class="sidebar-footer">
+            Not affiliated with Discord or any AI provider.
+          </div>
+
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main">
+        <header class="header">
+          <h1 class="header-title">Server Settings</h1>
+          <div class="header-right">
+            <span class="badge badge-warn">Sample data</span>
+            <div class="provider-badge">
+              <span>🏠</span><span>The Forge — 128 members</span>
+            </div>
+            <div class="avatar">A</div>
+          </div>
+        </header>
+
+        <div class="content">
+          <div class="card" style="border-left: 4px solid var(--info)">
+            <div style="display: flex; gap: 12px; align-items: flex-start">
+              <span style="font-size: 1.5rem">🛡️</span>
+              <div>
+                <div style="font-weight: 600; margin-bottom: 4px">
+                  You are seeing this because you have Manage Server
+                </div>
+                <div style="color: var(--muted); font-size: 0.9rem">
+                  Every save on this page re-checks that permission on the
+                  server itself, not just in the menu.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px">
+            <!-- Where the bot answers -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Where the bot answers</h2>
+              </div>
+              <div class="form-group">
+                <label
+                  style="
+                    display: flex;
+                    gap: 10px;
+                    align-items: center;
+                    margin-bottom: 10px;
+                  "
+                >
+                  <input type="radio" name="where" />
+                  <span>Everywhere in this server</span>
+                </label>
+                <label
+                  style="
+                    display: flex;
+                    gap: 10px;
+                    align-items: center;
+                    margin-bottom: 12px;
+                  "
+                >
+                  <input type="radio" name="where" checked />
+                  <span>Only in one channel</span>
+                </label>
+                <select class="form-input">
+                  <option># try-it</option>
+                  <option># general</option>
+                  <option># arena</option>
+                </select>
+                <div class="form-hint">
+                  Outside the allowed channel the bot stays silent and never
+                  spends anyone's key.
+                </div>
+              </div>
+            </div>
+
+            <!-- Key guard -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Key guard</h2>
+                <span class="badge badge-ok">✓ On</span>
+              </div>
+              <p style="color: var(--muted); font-size: 0.9rem; margin-top: 0">
+                Deletes messages that look like a pasted API key, in this server
+                only. The matched text is never repeated back and nothing is
+                stored.
+              </p>
+              <div style="display: flex; gap: 12px">
+                <button class="btn">Turn off</button>
+                <button class="btn btn-secondary">How it works</button>
+              </div>
+              <div class="form-hint">
+                Recommended for any public server. AutoMod rules are suggested
+                in the setup guide.
+              </div>
+            </div>
+
+            <!-- Lore -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Server lore</h2>
+                <span style="color: var(--muted); font-size: 0.85rem"
+                  >412 / 1500</span
+                >
+              </div>
+              <div class="form-group">
+                <textarea class="form-input" rows="5">
+We raid on Fridays. Jokes about the raid nights live in #pinned. Never spoil last week's arena results.</textarea>
+                <div class="form-hint">
+                  Added to the system prompt for every request in this server.
+                  Keep it short — everyone pays for these tokens.
+                </div>
+              </div>
+              <button class="btn">Save lore</button>
+            </div>
+
+            <!-- Channel personas -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Channel personas</h2>
+              </div>
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Channel</th>
+                    <th>Style</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td># arena</td>
+                    <td>Sharp and competitive</td>
+                    <td>
+                      <button class="btn btn-sm btn-secondary">Edit</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td># study</td>
+                    <td>Patient teacher</td>
+                    <td>
+                      <button class="btn btn-sm btn-secondary">Edit</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="form-hint">
+                A persona overrides the server lore in its channel.
+              </div>
+            </div>
+          </div>
+
+          <!-- Server insights -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Server usage — totals only</h2>
+            </div>
+            <div class="stats-grid" style="margin-bottom: 0">
+              <div class="stat-card">
+                <div class="stat-label">Requests this month</div>
+                <div class="stat-value">1,204</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">People who used the bot</div>
+                <div class="stat-value">37</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Requests blocked by limits</div>
+                <div class="stat-value">12</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Pasted keys removed</div>
+                <div class="stat-value">4</div>
+              </div>
+            </div>
+            <div class="form-hint">
+              No names and no message text — the bot only counts events.
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

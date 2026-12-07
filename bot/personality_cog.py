@@ -2,28 +2,52 @@
 
 Stores in user_personalities table so users can keep several and switch.
 See guide §3: E1 Personality builder."""
+
 import logging
-from typing import Optional
+import time
 
 import discord
 from discord import app_commands, ui
+from discord.ext import commands
 
-from core import db, chat, limits, scope_for, personalities
+from core import db
 
 log = logging.getLogger("ashen.personality")
 
 
 class PersonalityBuilderModal(ui.Modal, title="Build Your Personality"):
-    """Modal with short fields that assemble into a system prompt template."""
+    """Modal with short fields that assemble into a system prompt template.
 
-    def __init__(self):
-        super().__init__(title="Build Your Personality")
-        # Short fields, final prompt capped ~1000 chars
-        self.name = ui.TextInput(label="Personality name", required=True, max_length=50)
-        self.tone = ui.TextInput(label="Tone", required=False, placeholder="e.g., warm and clear", max_length=80)
-        self.topics = ui.TextInput(label="Topics to focus on", required=False, placeholder="e.g., gardening, coding", max_length=120)
-        self.length = ui.TextInput(label="Typical reply length", required=False, placeholder="e.g., short (1-3 sentences)", max_length=80)
-        self.do_not = ui.TextInput(label"Do NOT include", required=False, placeholder="e.g., politics, religion", max_length=120)
+    The fields MUST be class attributes: discord.py collects a modal's children
+    from the class, so anything assigned inside __init__ is dropped silently and
+    the modal opens empty. Five fields is Discord's hard limit.
+    """
+
+    name = ui.TextInput(label="Personality name", required=True, max_length=50)
+    tone = ui.TextInput(
+        label="Tone",
+        required=False,
+        placeholder="e.g., warm and clear",
+        max_length=80,
+    )
+    topics = ui.TextInput(
+        label="Topics to focus on",
+        required=False,
+        placeholder="e.g., gardening, coding",
+        max_length=120,
+    )
+    length = ui.TextInput(
+        label="Typical reply length",
+        required=False,
+        placeholder="e.g., short (1-3 sentences)",
+        max_length=80,
+    )
+    do_not = ui.TextInput(
+        label="Do NOT include",
+        required=False,
+        placeholder="e.g., politics, religion",
+        max_length=120,
+    )
 
     async def on_submit(self, interaction: discord.Interaction):
         name = self.name.value.strip() or "unnamed"
@@ -41,12 +65,12 @@ class PersonalityBuilderModal(ui.Modal, title="Build Your Personality"):
         if len(prompt) > 1000:
             prompt = prompt[:1000] + "..."
 
-        # Store in user_personalities table
-        due = int(time.time())  # store immediately; no expiry needed for this use case
+        # Store in user_personalities table (no expiry for this use case)
+        saved_at = int(time.time())
         await db.execute(
             "INSERT OR REPLACE INTO user_personalities(user_id, name, personality, custom_prompt, created_at) "
             "VALUES(?,?,?,?,?)",
-            (interaction.user.id, name, prompt[:200], prompt, due),
+            (interaction.user.id, name, prompt[:200], prompt, saved_at),
         )
 
         # Show a sample
@@ -69,20 +93,26 @@ class PersonalityCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="build-personality", description="Build a custom AI personality")
+    @app_commands.command(
+        name="build-personality", description="Build a custom AI personality"
+    )
     async def build_personality(self, interaction: discord.Interaction):
         await interaction.response.send_modal(PersonalityBuilderModal())
 
-    @app_commands.command(name="list-personalities", description="List your saved personalities")
+    @app_commands.command(
+        name="list-personalities", description="List your saved personalities"
+    )
     async def list_personalities(self, interaction: discord.Interaction):
         rows = await db.fetchall(
             "SELECT name, created_at FROM user_personalities WHERE user_id=?",
             (interaction.user.id,),
         )
         if not rows:
-            await interaction.response.send_message("You have no saved personalities.", ephemeral=True)
+            await interaction.response.send_message(
+                "You have no saved personalities.", ephemeral=True
+            )
             return
-        lines = [f"**Your personalities:**"]
+        lines = ["**Your personalities:**"]
         for r in rows:
             lines.append(f"• **{r['name']}** (saved <t:{r['created_at']}:R>)")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)

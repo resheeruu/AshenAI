@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Characters - AshenAI Dashboard</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔥%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/dashboard.css" />
+  </head>
+  <body>
+    <div class="dashboard">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <span class="icon">🔥</span>
+          <span>AshenAI</span>
+        </div>
+        <nav>
+          <div class="nav-section">
+            <div class="nav-section-title">Main</div>
+            <a href="index.html" class="nav-item"
+              ><span class="icon">📊</span> Overview</a
+            >
+            <a href="keys.html" class="nav-item"
+              ><span class="icon">🔑</span> Keys</a
+            >
+            <a href="model.html" class="nav-item"
+              ><span class="icon">🤖</span> Model</a
+            >
+            <a href="insights.html" class="nav-item"
+              ><span class="icon">📈</span> Insights</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Customize</div>
+            <a href="characters.html" class="nav-item active"
+              ><span class="icon">🎭</span> Characters</a
+            >
+            <a href="personality.html" class="nav-item"
+              ><span class="icon">✨</span> Personality</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Privacy</div>
+            <a href="privacy.html" class="nav-item"
+              ><span class="icon">🔒</span> Privacy Center</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Admin</div>
+            <a href="servers.html" class="nav-item"
+              ><span class="icon">🏠</span> Server Settings</a
+            >
+            <a href="owner.html" class="nav-item"
+              ><span class="icon">👑</span> Owner Insights</a
+            >
+          </div>
+        </nav>
+
+          <div class="sidebar-footer">
+            Not affiliated with Discord or any AI provider.
+          </div>
+
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main">
+        <header class="header">
+          <h1 class="header-title">Characters</h1>
+          <div class="header-right">
+            <span class="badge badge-warn">Sample data</span>
+            <div class="provider-badge">
+              <span>🟢</span><span>openai/gpt-4o-mini</span>
+            </div>
+            <div class="avatar">A</div>
+          </div>
+        </header>
+
+        <div class="content">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px">
+            <!-- Character list -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Your characters</h2>
+                <button class="btn">New character</button>
+              </div>
+
+              <div
+                style="
+                  display: flex;
+                  gap: 14px;
+                  padding: 16px 0;
+                  border-bottom: 1px solid var(--line);
+                "
+              >
+                <div
+                  style="
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 50%;
+                    background: var(--acc);
+                    color: var(--on);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-weight: 700;
+                    flex-shrink: 0;
+                  "
+                >
+                  C
+                </div>
+                <div style="flex: 1">
+                  <div style="font-weight: 600">Captain Vela</div>
+                  <div style="color: var(--muted); font-size: 0.9rem">
+                    A weary starship captain who answers in short, dry lines.
+                  </div>
+                  <div style="margin-top: 8px; display: flex; gap: 8px">
+                    <button class="btn btn-secondary">Edit</button>
+                    <button class="btn btn-secondary">Share</button>
+                    <button class="btn btn-danger">Delete</button>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style="
+                  display: flex;
+                  gap: 14px;
+                  padding: 16px 0;
+                  border-bottom: 1px solid var(--line);
+                "
+              >
+                <div
+                  style="
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 50%;
+                    background: var(--soft);
+                    color: var(--text);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-weight: 700;
+                    flex-shrink: 0;
+                  "
+                >
+                  M
+                </div>
+                <div style="flex: 1">
+                  <div style="font-weight: 600">Mira the tutor</div>
+                  <div style="color: var(--muted); font-size: 0.9rem">
+                    Explains homework step by step and never gives the answer
+                    first.
+                  </div>
+                  <div style="margin-top: 8px; display: flex; gap: 8px">
+                    <button class="btn btn-secondary">Edit</button>
+                    <button class="btn btn-secondary">Share</button>
+                    <button class="btn btn-danger">Delete</button>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display: flex; gap: 14px; padding: 16px 0">
+                <div
+                  style="
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 50%;
+                    background: var(--soft);
+                    color: var(--text);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-weight: 700;
+                    flex-shrink: 0;
+                  "
+                >
+                  K
+                </div>
+                <div style="flex: 1">
+                  <div style="font-weight: 600">Kitchen notes</div>
+                  <div style="color: var(--muted); font-size: 0.9rem">
+                    Turns whatever is in the fridge into a recipe.
+                  </div>
+                  <div style="margin-top: 8px; display: flex; gap: 8px">
+                    <button class="btn btn-secondary">Edit</button>
+                    <button class="btn btn-secondary">Share</button>
+                    <button class="btn btn-danger">Delete</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Share + preview -->
+            <div>
+              <div class="card">
+                <div class="card-header">
+                  <h2 class="card-title">Share this character</h2>
+                </div>
+                <p
+                  style="color: var(--muted); font-size: 0.9rem; margin-top: 0"
+                >
+                  A code installs a copy for someone else. It never gives them
+                  access to yours, and it never carries your API key.
+                </p>
+                <div style="display: flex; gap: 8px; margin-top: 12px">
+                  <input
+                    class="form-input"
+                    value="VELA-7K2M-9QX4"
+                    readonly
+                    style="font-family: var(--mono)"
+                  />
+                  <button class="btn">Copy</button>
+                </div>
+                <div class="form-hint">
+                  Share codes are reviewable. Published characters can be
+                  reported by anyone who installs them.
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2 class="card-title">How it looks in Discord</h2>
+                </div>
+                <div
+                  style="
+                    background: #2b2d31;
+                    border-radius: 8px;
+                    padding: 14px;
+                    font-size: 0.9rem;
+                  "
+                >
+                  <div style="display: flex; gap: 10px">
+                    <div
+                      style="
+                        width: 32px;
+                        height: 32px;
+                        border-radius: 50%;
+                        background: var(--acc);
+                        color: #121212;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-weight: 700;
+                        flex-shrink: 0;
+                      "
+                    >
+                      C
+                    </div>
+                    <div>
+                      <div style="color: #fff; font-weight: 600">
+                        Captain Vela
+                        <span style="color: #b5bac1; font-weight: 400"
+                          >today at 14:02</span
+                        >
+                      </div>
+                      <div style="color: #dbdee1; margin-top: 4px">
+                        Jump drive is warm. Say the word and we go.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-hint">
+                  Replies are posted through a webhook under the character's
+                  name and avatar, with the model named underneath.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

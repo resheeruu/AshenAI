@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dashboard - AshenAI</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔥%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/dashboard.css" />
+  </head>
+  <body>
+    <div class="dashboard">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <span class="icon">🔥</span>
+          <span>AshenAI</span>
+        </div>
+
+        <nav>
+          <div class="nav-section">
+            <div class="nav-section-title">Main</div>
+            <a href="index.html" class="nav-item active">
+              <span class="icon">📊</span>
+              Overview
+            </a>
+            <a href="keys.html" class="nav-item">
+              <span class="icon">🔑</span>
+              Keys
+            </a>
+            <a href="model.html" class="nav-item">
+              <span class="icon">🤖</span>
+              Model
+            </a>
+            <a href="insights.html" class="nav-item">
+              <span class="icon">📈</span>
+              Insights
+            </a>
+          </div>
+
+          <div class="nav-section">
+            <div class="nav-section-title">Customize</div>
+            <a href="characters.html" class="nav-item">
+              <span class="icon">🎭</span>
+              Characters
+            </a>
+            <a href="personality.html" class="nav-item">
+              <span class="icon">✨</span>
+              Personality
+            </a>
+          </div>
+
+          <div class="nav-section">
+            <div class="nav-section-title">Privacy</div>
+            <a href="privacy.html" class="nav-item">
+              <span class="icon">🔒</span>
+              Privacy Center
+            </a>
+          </div>
+
+          <div class="nav-section">
+            <div class="nav-section-title">Admin</div>
+            <a href="servers.html" class="nav-item">
+              <span class="icon">🏠</span>
+              Server Settings
+            </a>
+            <a href="owner.html" class="nav-item">
+              <span class="icon">👑</span>
+              Owner Insights
+            </a>
+          </div>
+        </nav>
+
+          <div class="sidebar-footer">
+            Not affiliated with Discord or any AI provider.
+          </div>
+
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main">
+        <!-- Header -->
+        <header class="header">
+          <h1 class="header-title">Overview</h1>
+          <div class="header-right">
+            <span class="badge badge-warn">Sample data</span>
+            <div class="provider-badge">
+              <span>🟢</span>
+              <span>openai/gpt-4o-mini</span>
+            </div>
+            <div class="avatar">A</div>
+          </div>
+        </header>
+
+        <!-- Content -->
+        <div class="content">
+          <!-- Setup Status -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Setup Status</h2>
+              <button class="btn btn-secondary">Change</button>
+            </div>
+            <div style="display: flex; align-items: center; gap: 16px">
+              <div
+                style="
+                  width: 48px;
+                  height: 48px;
+                  background: rgba(81, 207, 102, 0.2);
+                  border-radius: 50%;
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                  font-size: 1.5rem;
+                "
+              >
+                ✓
+              </div>
+              <div>
+                <div style="font-weight: 600">Ready to chat!</div>
+                <div style="color: var(--muted); font-size: 0.9rem">
+                  Provider: OpenAI • Model: gpt-4o-mini
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stats -->
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Today's Requests</div>
+              <div class="stat-value">12</div>
+              <div class="stat-sub">of 50 daily limit</div>
+              <div class="progress-bar" style="margin-top: 12px">
+                <div class="progress-fill" style="width: 24%"></div>
+              </div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-label">Reported Tokens</div>
+              <div class="stat-value">8.2K</div>
+              <div class="stat-sub">of 100K daily limit</div>
+              <div class="progress-bar" style="margin-top: 12px">
+                <div class="progress-fill" style="width: 8%"></div>
+              </div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-label">Success Rate</div>
+              <div class="stat-value">98%</div>
+              <div class="stat-sub">Last 7 days</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-label">Streak</div>
+              <div class="stat-value">5</div>
+              <div class="stat-sub">days active</div>
+            </div>
+          </div>
+
+          <!-- Key Health -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Key Health</h2>
+              <button class="btn btn-secondary">Test</button>
+            </div>
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Provider</th>
+                  <th>Saved</th>
+                  <th>Last Used</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>OpenAI</td>
+                  <td>Dec 6, 2026</td>
+                  <td>Just now</td>
+                  <td><span class="badge badge-ok">✓ Active</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Recent Activity -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Last 14 Days</h2>
+              <button class="btn btn-secondary">View Insights</button>
+            </div>
+            <div
+              style="
+                height: 120px;
+                display: flex;
+                align-items: flex-end;
+                gap: 4px;
+                padding: 20px 0;
+              "
+            >
+              <div
+                style="
+                  flex: 1;
+                  height: 30%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 50%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 45%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 70%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 60%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 80%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 55%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 65%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 75%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 40%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 85%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 90%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 70%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+              <div
+                style="
+                  flex: 1;
+                  height: 60%;
+                  background: var(--acc);
+                  border-radius: 4px 4px 0 0;
+                "
+              ></div>
+            </div>
+            <div
+              style="
+                display: flex;
+                justify-content: space-between;
+                font-size: 0.8rem;
+                color: var(--muted);
+              "
+            >
+              <span>Nov 23</span>
+              <span>Dec 6</span>
+            </div>
+          </div>
+
+          <!-- Quick Actions -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Quick Actions</h2>
+            </div>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap">
+              <a href="keys.html" class="btn"> <span>🔑</span> Add a Key </a>
+              <a href="model.html" class="btn btn-secondary">
+                <span>🤖</span> Pick a Model
+              </a>
+              <a href="characters.html" class="btn btn-secondary">
+                <span>🎭</span> Create a Character
+              </a>
+            </div>
+          </div>
+
+          <!-- Tip -->
+          <div class="card" style="border-left: 4px solid var(--acc)">
+            <div style="display: flex; gap: 12px; align-items: flex-start">
+              <span style="font-size: 1.5rem">💡</span>
+              <div>
+                <div style="font-weight: 600; margin-bottom: 4px">Tip</div>
+                <div style="color: var(--muted); font-size: 0.9rem">
+                  Try <code>/compare</code> to see how two models answer the
+                  same question. Great for finding the best model for your
+                  needs!
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

@@ -1,4 +1,5 @@
 """Tiny async wrapper around one SQLite connection (low RAM, one file, easy backup)."""
+
 import asyncio
 import os
 import sqlite3
@@ -158,6 +159,14 @@ CREATE TABLE IF NOT EXISTS games(
   started_by INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_personalities(
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL COLLATE NOCASE,
+  personality TEXT,
+  custom_prompt TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY(user_id, name)
 );
 CREATE TABLE IF NOT EXISTS meta(
   key TEXT PRIMARY KEY,

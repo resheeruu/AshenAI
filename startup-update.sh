@@ -4,6 +4,13 @@
 
 cd /app || exit 1
 
+# python:3.12-slim ships without git. Skip the update instead of failing noisily
+# on every boot; CMD still goes on to start the bot.
+if ! command -v git >/dev/null 2>&1; then
+    echo "git is not installed in this image - skipping the update check."
+    exit 0
+fi
+
 echo "Checking for code updates from GitHub..."
 
 # Fetch latest from GitHub

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Model - AshenAI Dashboard</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔥%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/dashboard.css" />
+  </head>
+  <body>
+    <div class="dashboard">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <span class="icon">🔥</span>
+          <span>AshenAI</span>
+        </div>
+        <nav>
+          <div class="nav-section">
+            <div class="nav-section-title">Main</div>
+            <a href="index.html" class="nav-item"
+              ><span class="icon">📊</span> Overview</a
+            >
+            <a href="keys.html" class="nav-item"
+              ><span class="icon">🔑</span> Keys</a
+            >
+            <a href="model.html" class="nav-item active"
+              ><span class="icon">🤖</span> Model</a
+            >
+            <a href="insights.html" class="nav-item"
+              ><span class="icon">📈</span> Insights</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Customize</div>
+            <a href="characters.html" class="nav-item"
+              ><span class="icon">🎭</span> Characters</a
+            >
+            <a href="personality.html" class="nav-item"
+              ><span class="icon">✨</span> Personality</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Privacy</div>
+            <a href="privacy.html" class="nav-item"
+              ><span class="icon">🔒</span> Privacy Center</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Admin</div>
+            <a href="servers.html" class="nav-item"
+              ><span class="icon">🏠</span> Server Settings</a
+            >
+            <a href="owner.html" class="nav-item"
+              ><span class="icon">👑</span> Owner Insights</a
+            >
+          </div>
+        </nav>
+
+          <div class="sidebar-footer">
+            Not affiliated with Discord or any AI provider.
+          </div>
+
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main">
+        <header class="header">
+          <h1 class="header-title">Choose Model</h1>
+          <div class="header-right">
+            <span class="badge badge-warn">Sample data</span>
+            <div class="provider-badge">
+              <span>🟢</span><span>openai/gpt-4o-mini</span>
+            </div>
+            <div class="avatar">A</div>
+          </div>
+        </header>
+
+        <div class="content">
+          <!-- Provider Selection -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Provider</h2>
+            </div>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap">
+              <button class="btn" style="background: var(--acc)">OpenAI</button>
+              <button class="btn btn-secondary">Anthropic</button>
+              <button class="btn btn-secondary">Google</button>
+              <button class="btn btn-secondary">Groq</button>
+              <button class="btn btn-secondary">DeepSeek</button>
+              <button class="btn btn-secondary">Mistral</button>
+            </div>
+          </div>
+
+          <!-- Search -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Models</h2>
+            </div>
+            <div class="form-group">
+              <input
+                type="text"
+                class="form-input"
+                placeholder="Search models..."
+              />
+            </div>
+
+            <!-- Model List -->
+            <div style="display: flex; flex-direction: column; gap: 8px">
+              <label
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 12px;
+                  padding: 12px;
+                  background: var(--soft);
+                  border: 1px solid var(--acc);
+                  border-radius: 8px;
+                  cursor: pointer;
+                "
+              >
+                <input
+                  type="radio"
+                  name="model"
+                  checked
+                  style="accent-color: var(--acc)"
+                />
+                <div style="flex: 1">
+                  <div style="font-weight: 600">gpt-4o-mini</div>
+                  <div style="font-size: 0.85rem; color: var(--muted)">
+                    Fast, affordable, smart
+                  </div>
+                </div>
+                <span class="badge badge-ok">Current</span>
+              </label>
+
+              <label
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 12px;
+                  padding: 12px;
+                  background: var(--soft);
+                  border: 1px solid var(--line);
+                  border-radius: 8px;
+                  cursor: pointer;
+                "
+              >
+                <input
+                  type="radio"
+                  name="model"
+                  style="accent-color: var(--acc)"
+                />
+                <div style="flex: 1">
+                  <div style="font-weight: 600">gpt-4o</div>
+                  <div style="font-size: 0.85rem; color: var(--muted)">
+                    Most capable, handles complex tasks
+                  </div>
+                </div>
+              </label>
+
+              <label
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 12px;
+                  padding: 12px;
+                  background: var(--soft);
+                  border: 1px solid var(--line);
+                  border-radius: 8px;
+                  cursor: pointer;
+                "
+              >
+                <input
+                  type="radio"
+                  name="model"
+                  style="accent-color: var(--acc)"
+                />
+                <div style="flex: 1">
+                  <div style="font-weight: 600">gpt-3.5-turbo</div>
+                  <div style="font-size: 0.85rem; color: var(--muted)">
+                    Fast and efficient for simple tasks
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Custom Model -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Custom Model</h2>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Model Name</label>
+              <input
+                type="text"
+                class="form-input"
+                placeholder="Enter model name manually..."
+              />
+              <div class="form-hint">
+                New models appear here before any list. Check your provider's
+                documentation for the exact name.
+              </div>
+            </div>
+            <button class="btn">Save Model</button>
+          </div>
+
+          <!-- Favorites -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">★ Favorites</h2>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <span
+                class="badge"
+                style="
+                  padding: 8px 16px;
+                  background: var(--soft);
+                  border: 1px solid var(--line);
+                "
+              >
+                ★ gpt-4o-mini
+              </span>
+              <span
+                class="badge"
+                style="
+                  padding: 8px 16px;
+                  background: var(--soft);
+                  border: 1px solid var(--line);
+                "
+              >
+                ★ claude-3-haiku
+              </span>
+            </div>
+            <div
+              style="margin-top: 12px; font-size: 0.85rem; color: var(--muted)"
+            >
+              Star models to add them to your favorites. They'll appear under
+              "Try another model" in Discord.
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

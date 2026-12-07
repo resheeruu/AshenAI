@@ -26,10 +26,14 @@ class CodeModal(ui.Modal, title="Code Helper"):
         super().__init__(title=label)
         self.code = ui.TextInput(
             label=label,
-            style=discord.TextStyle.code,
+            # Discord has no code style: only short and paragraph exist.
+            style=discord.TextStyle.paragraph,
             placeholder=placeholder,
             max_length=2000,
         )
+        # Modal children must be added explicitly when they are built in __init__;
+        # without this the modal opens with no input box at all.
+        self.add_item(self.code)
 
     async def on_submit(self, interaction: discord.Interaction):
         # One-shot prompt using coder personality

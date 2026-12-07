@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Personality - AshenAI Dashboard</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔥%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/dashboard.css" />
+  </head>
+  <body>
+    <div class="dashboard">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <span class="icon">🔥</span>
+          <span>AshenAI</span>
+        </div>
+        <nav>
+          <div class="nav-section">
+            <div class="nav-section-title">Main</div>
+            <a href="index.html" class="nav-item"
+              ><span class="icon">📊</span> Overview</a
+            >
+            <a href="keys.html" class="nav-item"
+              ><span class="icon">🔑</span> Keys</a
+            >
+            <a href="model.html" class="nav-item"
+              ><span class="icon">🤖</span> Model</a
+            >
+            <a href="insights.html" class="nav-item"
+              ><span class="icon">📈</span> Insights</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Customize</div>
+            <a href="characters.html" class="nav-item"
+              ><span class="icon">🎭</span> Characters</a
+            >
+            <a href="personality.html" class="nav-item active"
+              ><span class="icon">✨</span> Personality</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Privacy</div>
+            <a href="privacy.html" class="nav-item"
+              ><span class="icon">🔒</span> Privacy Center</a
+            >
+          </div>
+          <div class="nav-section">
+            <div class="nav-section-title">Admin</div>
+            <a href="servers.html" class="nav-item"
+              ><span class="icon">🏠</span> Server Settings</a
+            >
+            <a href="owner.html" class="nav-item"
+              ><span class="icon">👑</span> Owner Insights</a
+            >
+          </div>
+        </nav>
+
+          <div class="sidebar-footer">
+            Not affiliated with Discord or any AI provider.
+          </div>
+
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main">
+        <header class="header">
+          <h1 class="header-title">Personality</h1>
+          <div class="header-right">
+            <span class="badge badge-warn">Sample data</span>
+            <div class="provider-badge">
+              <span>🟢</span><span>openai/gpt-4o-mini</span>
+            </div>
+            <div class="avatar">A</div>
+          </div>
+        </header>
+
+        <div class="content">
+          <!-- Presets -->
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Presets</h2>
+            </div>
+            <div
+              style="
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+                gap: 16px;
+              "
+            >
+              <label
+                style="
+                  display: flex;
+                  gap: 10px;
+                  padding: 16px;
+                  border: 1px solid var(--acc);
+                  border-radius: var(--r);
+                  background: var(--soft);
+                  cursor: pointer;
+                "
+              >
+                <input type="radio" name="preset" checked />
+                <span>
+                  <span style="font-weight: 600">Friendly</span>
+                  <span
+                    style="
+                      display: block;
+                      color: var(--muted);
+                      font-size: 0.85rem;
+                    "
+                    >Warm and helpful, short answers by default.</span
+                  >
+                </span>
+              </label>
+              <label
+                style="
+                  display: flex;
+                  gap: 10px;
+                  padding: 16px;
+                  border: 1px solid var(--line);
+                  border-radius: var(--r);
+                  background: var(--card);
+                  cursor: pointer;
+                "
+              >
+                <input type="radio" name="preset" />
+                <span>
+                  <span style="font-weight: 600">Coder</span>
+                  <span
+                    style="
+                      display: block;
+                      color: var(--muted);
+                      font-size: 0.85rem;
+                    "
+                    >Working code in fenced blocks, brief explanation.</span
+                  >
+                </span>
+              </label>
+              <label
+                style="
+                  display: flex;
+                  gap: 10px;
+                  padding: 16px;
+                  border: 1px solid var(--line);
+                  border-radius: var(--r);
+                  background: var(--card);
+                  cursor: pointer;
+                "
+              >
+                <input type="radio" name="preset" />
+                <span>
+                  <span style="font-weight: 600">Teacher</span>
+                  <span
+                    style="
+                      display: block;
+                      color: var(--muted);
+                      font-size: 0.85rem;
+                    "
+                    >Step by step, simple examples, no jargon.</span
+                  >
+                </span>
+              </label>
+              <label
+                style="
+                  display: flex;
+                  gap: 10px;
+                  padding: 16px;
+                  border: 1px solid var(--line);
+                  border-radius: var(--r);
+                  background: var(--card);
+                  cursor: pointer;
+                "
+              >
+                <input type="radio" name="preset" />
+                <span>
+                  <span style="font-weight: 600">Sarcastic</span>
+                  <span
+                    style="
+                      display: block;
+                      color: var(--muted);
+                      font-size: 0.85rem;
+                    "
+                    >Dry and playful, still correct, never cruel.</span
+                  >
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px">
+            <!-- Custom prompt -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Custom prompt</h2>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Your own system prompt</label>
+                <textarea
+                  class="form-input"
+                  rows="6"
+                  placeholder="Answer as a pirate navigator. Keep it under 100 words."
+                ></textarea>
+                <div class="form-hint">
+                  A custom prompt replaces the preset. Keep it short — you pay
+                  for these tokens on every message.
+                </div>
+              </div>
+              <button class="btn">Save prompt</button>
+            </div>
+
+            <!-- Builder -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Personality builder</h2>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Name</label>
+                <input class="form-input" placeholder="Coach" maxlength="50" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Tone</label>
+                <input
+                  class="form-input"
+                  placeholder="warm and clear"
+                  maxlength="80"
+                />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Topics to focus on</label>
+                <input
+                  class="form-input"
+                  placeholder="gardening, coding"
+                  maxlength="120"
+                />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Do NOT include</label>
+                <input
+                  class="form-input"
+                  placeholder="politics, religion"
+                  maxlength="120"
+                />
+                <div class="form-hint">
+                  Saved personalities are yours alone and can be deleted from
+                  the Privacy Center.
+                </div>
+              </div>
+              <button class="btn">Build and save</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>
