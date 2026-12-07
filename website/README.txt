@@ -24,13 +24,22 @@ images/         29 PNG mockups (dashboard screens, Discord previews, brand
 
 Before publishing
 -----------------
-1. Replace every href="#invite" in index.html with your real bot invite link
-   from the Discord Developer Portal. There are several, in the hero, the
-   how-it-works section and the closing call to action.
-2. Replace every href="#" marked "support server" with your Discord invite.
-   There is no support server yet, so these are deliberately left as "#".
-3. Check every claim against what the bot really does. The footer line
-   "Not affiliated with Discord or any AI provider." must stay.
+The invite and support links are already filled in:
+
+  bot invite    https://discord.com/oauth2/authorize?client_id=1579022649714155532
+                &permissions=275414862848&integration_type=0&scope=bot+applications.commands
+                (scopes bot + applications.commands; the six permissions the
+                build guide calls for: View Channels, Send Messages, Send
+                Messages in Threads, Embed Links, Read Message History,
+                Manage Webhooks)
+
+  support       https://discord.gg/q98Cx96pA
+
+If either changes, edit the href attributes in index.html — there is no build
+step, so nothing substitutes values in for you.
+
+1. Check every claim against what the bot really does.
+2. The footer line "Not affiliated with Discord or any AI provider." must stay.
 
 Running locally
 ---------------
