@@ -234,13 +234,9 @@ class OpenRouterPicker(discord.ui.View):
             )
             return
 
-        # Marks that this user has OAuth state, which is what makes the
-        # Disconnect button appear on their next /setup.
-        await db.execute(
-            "INSERT INTO meta(key, value) VALUES(?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (f"openrouter_oauth:{uid}", str(int(time.time()))),
-        )
+        # Mark OAuth connected and auto-select OpenRouter free mode so the
+        # user's own key is actually used on the next /ask or /chat.
+        await chat.mark_oauth_connected(uid)
 
         embed = discord.Embed(
             title="Connect your OpenRouter account",

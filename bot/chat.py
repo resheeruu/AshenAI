@@ -133,6 +133,63 @@ async def load_oauth_key(user_id: int, provider: str = "openrouter") -> str | No
     return None
 
 
+async def mark_oauth_connected(user_id: int) -> None:
+    """Record OAuth state and auto-select OpenRouter free mode for this user."""
+    now = int(time.time())
+    await db.execute(
+        "INSERT INTO meta(key, value) VALUES(?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (f"openrouter_oauth:{user_id}", str(now)),
+    )
+    await db.execute(
+        "INSERT INTO users(user_id, provider, model, created_at) "
+        "VALUES(?, 'openrouter', 'openrouter/free', ?) "
+        "ON CONFLICT(user_id) DO UPDATE SET provider='openrouter', model='openrouter/free'",
+        (user_id, now),
+    )
+
+
+async def maybe_migrate_existing_oauth(user_id: int) -> str | None:
+    """Migrate an already-connected OAuth user to OpenRouter free mode once.
+
+    Users who connected before auto-setup existed may still have another
+    provider selected. If their gateway credential is now available, switch
+    them to ``openrouter/free`` and remember that this one-time migration has
+    happened, so a later explicit provider choice is not overridden again.
+    """
+    auto = await db.fetchone(
+        "SELECT value FROM meta WHERE key=?",
+        (f"openrouter_oauth_auto:{user_id}",),
+    )
+    if auto:
+        return None
+
+    connected = await db.fetchone(
+        "SELECT value FROM meta WHERE key=?",
+        (f"openrouter_oauth:{user_id}",),
+    )
+    if not connected:
+        return None
+
+    try:
+        oauth_key = await load_oauth_key(user_id)
+    except UserError:
+        # Do not break an otherwise usable non-OpenRouter setup because the
+        # optional one-time migration could not reach the gateway.
+        log.warning("oauth migration check failed for user %s", user_id)
+        return None
+    if not oauth_key:
+        return None
+
+    await mark_oauth_connected(user_id)
+    await db.execute(
+        "INSERT INTO meta(key, value) VALUES(?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (f"openrouter_oauth_auto:{user_id}", str(int(time.time()))),
+    )
+    return oauth_key
+
+
 async def maybe_starter_setup(user_id: int) -> dict | None:
     """Return a starter setup only when enabled, configured and within caps."""
     from core import starter
@@ -178,30 +235,32 @@ async def load_setup(user_id: int) -> dict:
             "No AI provider configured. Use /setup to configure a personal provider,"
         )
 
-    # Load the key for the resolved provider.
-    # For global openrouter/free mode, use the OPENROUTER_API_KEY from env instead of
-    # a per-user saved key (since global mode doesn't store individual keys).
-    if provider == "openrouter" and model == "openrouter/free":
-        # Global free mode: use the API key from environment
-        import os
+    oauth_key: str | None = None
+    if provider != "openrouter":
+        oauth_key = await maybe_migrate_existing_oauth(user_id)
+        if oauth_key:
+            provider, model = "openrouter", "openrouter/free"
 
-        key = os.getenv("OPENROUTER_API_KEY", "")
-        if not key:
-            raise UserError(
-                "Global free mode is configured but OPENROUTER_API_KEY is not set. "
-                "Contact the bot owner to set the global API key."
-            )
-    else:
-        # Personal provider: prefer an OpenRouter OAuth credential held by the
-        # gateway; fall back to a locally saved key (e.g. pasted via /setup).
-        if provider == "openrouter":
-            oauth_key = await load_oauth_key(user_id)
-            if oauth_key:
-                key = oauth_key
-            else:
-                key = await load_key(user_id, provider)
+    # OpenRouter always prefers the user's own OAuth credential when connected,
+    # including in free mode: signing in should actually use that user's key.
+    # The owner's global key is only a fallback for users without OAuth.
+    if provider == "openrouter":
+        oauth_key = oauth_key or await load_oauth_key(user_id)
+        if oauth_key:
+            key = oauth_key
+        elif model == "openrouter/free":
+            import os
+
+            key = os.getenv("OPENROUTER_API_KEY", "")
+            if not key:
+                raise UserError(
+                    "Global free mode is configured but OPENROUTER_API_KEY is not set. "
+                    "Contact the bot owner to set the global API key."
+                )
         else:
             key = await load_key(user_id, provider)
+    else:
+        key = await load_key(user_id, provider)
 
     # Get personality from users table (may be None if using global mode)
     row = await db.fetchone(
