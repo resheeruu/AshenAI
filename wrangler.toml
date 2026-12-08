@@ -3,14 +3,13 @@
 name = "ashenai-oauth-gateway"
 main = "worker_gateway.ts"
 compatibility_date = "2026-12-03"
-compatibility_flags = ["nodejs", "es2020"]
 
 [[d1_databases]]
 binding = "DB_D1"
 database_name = "ashenai-oauth-credentials"
 database_id = "c175b63e-cfe3-47ac-8a59-a57d65f3f525"
 
-[env]
+[vars]
 # OAuth credentials (from OpenRouter dashboard)
 OPENROUTER_OAUTH_CLIENT_ID = ""
 OPENROUTER_OAUTH_CLIENT_SECRET = ""
