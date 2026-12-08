@@ -49,7 +49,7 @@ def scope_for(channel_id: int) -> str:
 
 
 class SetupModal(discord.ui.Modal):
-    def __init__(self, bot, provider: str):
+    def __init__(self, bot, provider: str, model: str | None = None):
         """__init__ command."""
         super().__init__(title=f"AshenAI setup: {provider}"[:45])
         self.bot, self.provider = bot, provider
@@ -61,7 +61,7 @@ class SetupModal(discord.ui.Modal):
         )
         self.model = discord.ui.TextInput(
             label="Model name",
-            default=models.default_free_model(provider) or "",
+            default=model or models.default_free_model(provider) or "",
             placeholder="Exactly as written in your provider's docs",
             min_length=1,
             max_length=100,
@@ -114,6 +114,64 @@ class SetupModal(discord.ui.Modal):
             await interaction.response.send_message(msg, ephemeral=True)
 
 
+class SetupModelSelectView(discord.ui.View):
+    """Model dropdown shown during /setup before the API-key modal.
+
+    Discord modals cannot contain dropdowns or autocomplete, so /setup first
+    asks the user to pick from this list; the key modal then opens with the
+    chosen model prefilled (and still editable for custom model names).
+    """
+
+    def __init__(
+        self,
+        bot,
+        provider: str,
+        owner_id: int,
+        selected_model: str | None = None,
+    ):
+        super().__init__(timeout=180)
+        self.bot = bot
+        self.provider = provider
+        self.owner_id = owner_id
+        self.selected_model = selected_model or models.default_free_model(provider)
+        self.select = discord.ui.Select(
+            placeholder="Choose a model",
+            options=self.model_options(provider, self.selected_model),
+        )
+        self.select.callback = self.on_select
+        self.add_item(self.select)
+
+    @staticmethod
+    def model_options(
+        provider: str, selected_model: str | None = None
+    ) -> list[discord.SelectOption]:
+        ordered: list[str] = []
+        for model in models.free_models(provider) + models.catalog(provider):
+            if model not in ordered:
+                ordered.append(model)
+        default = selected_model or models.default_free_model(provider)
+        return [
+            discord.SelectOption(
+                label=model[:100],
+                value=model[:100],
+                description="Free" if models.is_free_model(provider, model) else None,
+                default=model == default,
+            )
+            for model in ordered[:25]
+        ]
+
+    async def on_select(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "Please use your own `/setup` menu.", ephemeral=True
+            )
+            return
+        selected = self.select.values[0] if self.select.values else self.selected_model
+        await interaction.response.send_modal(
+            SetupModal(self.bot, self.provider, model=selected)
+        )
+
+
 class ProviderPicker(discord.ui.View):
     def __init__(self, bot):
         """__init__ command."""
@@ -142,7 +200,12 @@ class ProviderPicker(discord.ui.View):
                 ephemeral=True,
             )
             return
-        await interaction.response.send_modal(SetupModal(self.bot, provider))
+        await interaction.response.send_message(
+            f"Choose a model for **{provider}**. "
+            "You can edit it in the next window if needed.",
+            view=SetupModelSelectView(self.bot, provider, interaction.user.id),
+            ephemeral=True,
+        )
 
 
 # ---------------- /setup: OpenRouter connection options ----------------
@@ -181,7 +244,12 @@ class OpenRouterPicker(discord.ui.View):
             self.add_item(disconnect)
 
     async def on_paste_key(self, interaction: discord.Interaction):
-        await interaction.response.send_modal(SetupModal(self.bot, "openrouter"))
+        await interaction.response.send_message(
+            "Choose a model for **openrouter**. "
+            "You can edit it in the next window if needed.",
+            view=SetupModelSelectView(self.bot, "openrouter", interaction.user.id),
+            ephemeral=True,
+        )
 
     async def on_oauth(self, interaction: discord.Interaction):
         """Ask the gateway for a signed ticket, then hand the user its auth link.
@@ -308,7 +376,12 @@ class StarterView(discord.ui.View):
         label="Use my own key", style=discord.ButtonStyle.secondary, emoji="🔑"
     )
     async def own_key(self, interaction: discord.Interaction, _button):
-        await interaction.response.send_modal(SetupModal(self.bot, "openrouter"))
+        await interaction.response.send_message(
+            "Choose a model for **openrouter**. "
+            "You can edit it in the next window if needed.",
+            view=SetupModelSelectView(self.bot, "openrouter", interaction.user.id),
+            ephemeral=True,
+        )
 
 
 class FeedbackModal(discord.ui.Modal):

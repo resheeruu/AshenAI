@@ -297,3 +297,50 @@ class ModelsCommandTests(unittest.TestCase):
         message = send.await_args.args[0]
         self.assertIn("openrouter/free", message)
         self.assertIn("openrouter/free", execute.await_args.args[1])
+
+
+class SetupModelListTests(unittest.TestCase):
+    def test_model_options_put_free_models_first_and_dedupe(self):
+        from bot.commands import SetupModelSelectView
+
+        options = SetupModelSelectView.model_options("openrouter")
+        values = [o.value for o in options]
+        self.assertEqual(values[0], "openrouter/free")
+        self.assertIn("openai/gpt-4o", values)
+        self.assertEqual(len(values), len(set(values)))
+        self.assertLessEqual(len(options), 25)
+
+    def test_provider_picker_shows_model_list_before_key_modal(self):
+        from bot.commands import ProviderPicker, SetupModelSelectView
+
+        send_message = AsyncMock()
+        send_modal = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(send_message=send_message, send_modal=send_modal),
+        )
+        picker = ProviderPicker(None)
+        picker.select._values = ["groq"]
+
+        asyncio.run(picker.on_select(interaction))
+
+        send_modal.assert_not_awaited()
+        view = send_message.await_args.kwargs["view"]
+        self.assertIsInstance(view, SetupModelSelectView)
+
+    def test_model_selection_opens_setup_modal_with_chosen_model(self):
+        from bot.commands import SetupModelSelectView
+
+        send_modal = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(send_modal=send_modal),
+        )
+        view = SetupModelSelectView(None, "groq", owner_id=42)
+        view.select._values = ["llama-3.3-70b-versatile"]
+
+        asyncio.run(view.on_select(interaction))
+
+        modal = send_modal.await_args.args[0]
+        self.assertEqual(modal.provider, "groq")
+        self.assertEqual(modal.model.value, "llama-3.3-70b-versatile")
