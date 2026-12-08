@@ -370,6 +370,17 @@ class SetupModelListTests(unittest.TestCase):
         self.assertEqual(emoji.id, 123456789)
         self.assertEqual(emoji.name, "openai")
 
+    def test_provider_emoji_uses_runtime_created_emoji_ids(self):
+        from bot.commands import _provider_emoji
+
+        with patch(
+            "bot.commands._load_runtime_provider_emojis",
+            return_value={"openai": "987654321"},
+        ):
+            emoji = _provider_emoji("openai")
+        self.assertEqual(emoji.id, 987654321)
+        self.assertEqual(emoji.name, "openai")
+
 
 class CrossProviderFallbackTests(unittest.TestCase):
     def test_openrouter_exhaustion_is_not_a_cross_provider_fallback(self):

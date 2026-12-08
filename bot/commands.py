@@ -1,9 +1,12 @@
 """All slash commands, context-menu actions and the @mention listener."""
 
 import asyncio
+import base64
 import io
+import json
 import logging
 import time
+from pathlib import Path
 from typing import Optional
 
 import aiohttp
@@ -46,6 +49,20 @@ _PROVIDER_FALLBACK_EMOJI = {
 }
 
 
+_RUNTIME_EMOJI_FILE = Path("provider_emojis.json")
+
+
+def _load_runtime_provider_emojis() -> dict[str, str]:
+    """Emoji IDs created at runtime by _sync_provider_emojis (if any)."""
+    try:
+        data = json.loads(_RUNTIME_EMOJI_FILE.read_text())
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): str(v) for k, v in data.items() if v}
+
+
 def _provider_emoji(provider: str):
     """Custom Discord emoji for a provider when configured, else a visible icon.
 
@@ -54,6 +71,8 @@ def _provider_emoji(provider: str):
     replaces the fallback icon automatically.
     """
     emoji_id = provider_branding.get_provider_info(provider).get("emoji_id")
+    if not emoji_id:
+        emoji_id = _load_runtime_provider_emojis().get(provider)
     if emoji_id:
         return discord.PartialEmoji(name=provider, id=int(emoji_id))
     return _PROVIDER_FALLBACK_EMOJI.get(provider)
@@ -486,6 +505,67 @@ class AshenCog(commands.Cog):
         )
         self.bot.tree.add_command(self.ctx_summary)
         self.bot.tree.add_command(self.ctx_translate)
+        asyncio.create_task(self._sync_provider_emojis())
+
+    async def _sync_provider_emojis(self) -> None:
+        """Create missing provider-logo application emojis using bundled PNGs.
+
+        Runs in the background after login. Existing emojis are reused; the
+        resulting IDs are stored in provider_emojis.json for _provider_emoji.
+        Any failure (for example missing permissions) leaves the fallback
+        icons in place and is only logged by exception type/status.
+        """
+        try:
+            await self.bot.wait_until_ready()
+            app_id = getattr(self.bot, "application_id", None)
+            token = config.DISCORD_TOKEN
+            session = getattr(self.bot, "http_session", None)
+            if not app_id or not token or session is None:
+                return
+            headers = {"Authorization": f"Bot {token}"}
+            base = f"https://discord.com/api/v10/applications/{app_id}/emojis"
+            ids: dict[str, str] = {}
+            async with session.get(base, headers=headers) as resp:
+                if resp.status == 200:
+                    for emoji in await resp.json():
+                        if (
+                            isinstance(emoji, dict)
+                            and emoji.get("name")
+                            and emoji.get("id")
+                        ):
+                            ids[str(emoji["name"])] = str(emoji["id"])
+            assets = Path(__file__).parent / "assets" / "provider_logos"
+            for provider in gateway.PROVIDERS:
+                if provider in ids:
+                    continue
+                path = assets / f"{provider}.png"
+                if not path.exists():
+                    continue
+                image = (
+                    "data:image/png;base64,"
+                    + base64.b64encode(path.read_bytes()).decode()
+                )
+                async with session.post(
+                    base,
+                    json={"name": provider, "image": image},
+                    headers=headers,
+                ) as resp:
+                    if resp.status in (200, 201):
+                        created = await resp.json()
+                        if created.get("id"):
+                            ids[provider] = str(created["id"])
+                    else:
+                        log.warning(
+                            "provider emoji create failed provider=%s status=%s",
+                            provider,
+                            resp.status,
+                        )
+            if ids:
+                _RUNTIME_EMOJI_FILE.write_text(
+                    json.dumps(ids, indent=2, sort_keys=True)
+                )
+        except Exception as exc:  # noqa: BLE001 - cosmetic sync must not crash bot
+            log.warning("provider emoji sync failed: %s", type(exc).__name__)
 
     async def cog_unload(self):
         self.bot.tree.remove_command(
