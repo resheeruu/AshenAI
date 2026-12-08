@@ -46,3 +46,14 @@ Running locally
   python3 -m http.server 8000
 
 The same files are mirrored in the bot repository under website/.
+
+v2 source additions (from /sdcard/Download/ashenai v2)
+------------------------------------------------------
+  landing-v2-source.html   The 45.8 KB reference landing page from the v2
+                           Visual Guide (animated intro + 7-scene tour).
+                           Kept as a reference variant; index.html above is
+                           the live page and was NOT overwritten.
+  brand/                   The 8 official brand assets: hexagon/ember SVG,
+                           32px favicon, 512px icons (dark/light/transparent),
+                           ember mascot and 1200x630 social preview.
+                           Palette: #121212 / #1E1E22 / #E9ECEF / #E8590C.

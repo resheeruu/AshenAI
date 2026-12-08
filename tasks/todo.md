@@ -73,9 +73,13 @@ Each task: acceptance criteria, tests, and verification to be written before imp
 
 ## Phase 4 — Website/legal
 
-### Task 9: Integrate landing page + brand pack into `website/`.
+### Task 9: Integrate landing page + brand pack into `website/` — DONE
 
-### Task 10: Legal placeholders — owner approval required first.
+- [x] Added `website/landing-v2-source.html` (45.8 KB reference variant) and `website/brand/` (8 official assets). Live `index.html` preserved; README documents both.
+
+### Task 10: Legal placeholders — BLOCKED (owner approval required)
+
+- [ ] `[date]` placeholders in privacy/terms need the owner's real dates and legal review; deliberately not filled.
 
 ## Checkpoint: Complete
 
