@@ -201,6 +201,7 @@ async def init() -> None:
     _add_column("guild_settings", "qotd_channel_id", "INTEGER")
     _add_column("guild_settings", "qotd_index", "INTEGER NOT NULL DEFAULT 0")
     _add_column("guild_settings", "catchup_enabled", "INTEGER NOT NULL DEFAULT 0")
+    _add_column("users", "starter_consent", "INTEGER NOT NULL DEFAULT 0")
     _add_column("users", "retention_days", "INTEGER NOT NULL DEFAULT 30")
     _add_column("users", "monthly_token_budget", "INTEGER")
     _add_column("users", "use_notes", "TEXT")

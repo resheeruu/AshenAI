@@ -26,6 +26,16 @@ HISTORY_LIMIT = _int("HISTORY_LIMIT", 10)
 REQUEST_TIMEOUT = _int("REQUEST_TIMEOUT", 60)
 MAX_INPUT_CHARS = min(_int("MAX_INPUT_CHARS", 4000), 4000)
 MAX_PARALLEL = max(1, _int("MAX_PARALLEL", 3))
+
+# --- Starter allowance (DISABLED by default) ---
+# Owner decision required before enabling: never pool free-tier provider keys for
+# the public (see Public Launch Plan, Part A/B and tasks/plan.md).
+STARTER_ENABLED = os.getenv("STARTER_ENABLED", "0") == "1"
+STARTER_URL = os.getenv("STARTER_URL", "").strip().rstrip("/")
+STARTER_KEY = os.getenv("STARTER_KEY", "")
+STARTER_PER_USER_DAILY = _int("STARTER_PER_USER_DAILY", 10)
+STARTER_GLOBAL_DAILY = _int("STARTER_GLOBAL_DAILY", 200)
+
 DEV_GUILD_ID = _int("DEV_GUILD_ID", 0)
 OWNER_ID = _int("OWNER_ID", 0)
 
