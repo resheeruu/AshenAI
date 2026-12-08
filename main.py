@@ -154,6 +154,8 @@ if not check_dependencies():
     raise SystemExit(1)
 
 import aiohttp
+from discord import app_commands
+from nekosbest import Client
 
 # -------------------- Project imports (safe now) ---
 
@@ -182,8 +184,38 @@ for _handler in _logging.getLogger().handlers:
     _handler.addFilter(RedactFilter())
 
 
-from bot import chat, games
+from bot import chat, games, webhooks
 from core import config, db, history, qotd
+
+
+log = logging.getLogger("ashen")
+
+
+async def on_app_command_error(
+    interaction: discord.Interaction, error: app_commands.AppCommandError
+) -> None:
+    """Log slash-command failures and always return a private, safe reply."""
+    command = getattr(interaction, "command", None)
+    command_name = getattr(command, "name", None) or "unknown"
+    user = getattr(interaction, "user", None)
+    user_id = getattr(user, "id", None)
+    original = getattr(error, "original", error)
+    status = getattr(original, "status", None)
+    log.exception(
+        "slash command failed command=%s user=%s error=%s status=%s",
+        command_name,
+        user_id,
+        type(original).__name__,
+        status,
+    )
+    message = "Something went wrong. Try again in a moment."
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(message, ephemeral=True)
+        else:
+            await interaction.response.send_message(message, ephemeral=True)
+    except discord.HTTPException:
+        log.exception("slash command error reply failed command=%s", command_name)
 
 
 class AshenBot(commands.Bot):
@@ -193,15 +225,23 @@ class AshenBot(commands.Bot):
         super().__init__(
             command_prefix=commands.when_mentioned, intents=intents, help_command=None
         )
-        self.http_session: None = None
+        self.tree.on_error = on_app_command_error
+        self.http_session: aiohttp.ClientSession | None = None
         self.busy: set[int] = set()
         self.stops: dict[int, asyncio.Event] = {}
         self.started_at = time.time()
         self.sem = asyncio.Semaphore(3)
         self.maint_task = None
         self.qotd_task = None
+        self.nekos_client = Client()
 
     async def setup_hook(self):
+        log.info(
+            "Discord token configured=%s test_guild=%s owner=%s",
+            bool(config.DISCORD_TOKEN),
+            bool(config.DEV_GUILD_ID),
+            bool(config.OWNER_ID),
+        )
         config.master_key()  # fail fast with a clear message if MASTER_KEY is wrong
         await db.init()
         self.http_session = aiohttp.ClientSession()
@@ -227,11 +267,19 @@ class AshenBot(commands.Bot):
         await self.load_extension("bot.personality")
         await self.load_extension("bot.profiles")
         await self.load_extension("bot.privacy")
+        await self.load_extension("bot.nekos")
+        log.info(
+            "slash commands loaded=%s oauth_scope=applications.commands message_content=%s",
+            len(self.tree.get_commands()),
+            self.intents.message_content,
+        )
         if config.DEV_GUILD_ID:
             guild = discord.Object(id=config.DEV_GUILD_ID)
             self.tree.copy_global_to(guild=guild)
-            await self.tree.sync(guild=guild)
-        await self.tree.sync()
+            guild_commands = await self.tree.sync(guild=guild)
+            log.info("guild slash commands synced=%s", len(guild_commands))
+        global_commands = await self.tree.sync()
+        log.info("global slash commands synced=%s", len(global_commands))
 
     async def on_ready(self):
         from core import logging as core_logging
@@ -240,19 +288,18 @@ class AshenBot(commands.Bot):
             "Online as %s (gateway: %s)", self.user, config.BIFROST_URL or "direct mode"
         )
 
-    # Rich Presence setup
-    # Set bot's Discord activity/status
-    # This shows the bot's current mode in Discord user clients
-
-
-async def close(self):
-    for task in (self.maint_task, self.qotd_task):
-        if task:
+    async def close(self):
+        tasks = [task for task in (self.maint_task, self.qotd_task) if task]
+        for task in tasks:
             task.cancel()
-    if self.http_session:
-        await self.http_session.close()
-    db.close()
-    await super().close()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        if self.http_session:
+            await self.http_session.close()
+        await self.nekos_client.close()
+        webhooks.clear_webhook_cache()
+        db.close()
+        await super().close()
 
 
 async def qotd_loop(bot):

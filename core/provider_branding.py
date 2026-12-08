@@ -178,6 +178,11 @@ def provider_label(provider: str) -> str:
     info = get_provider_info(provider)
     emoji_id = info.get("emoji_id") or load_runtime_emojis().get(provider)
     if emoji_id:
-        return f"<:{provider}:{emoji_id}> {provider}"
+        try:
+            numeric_id = int(emoji_id)
+        except (TypeError, ValueError, OverflowError):
+            numeric_id = 0
+        if numeric_id > 0:
+            return f"<:{provider}:{numeric_id}> {provider}"
     icon = PROVIDER_FALLBACK_EMOJI.get(provider) or info.get("emoji", "⚪")
     return f"{icon} {provider}"

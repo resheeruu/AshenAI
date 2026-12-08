@@ -108,7 +108,8 @@ class ProviderCommandOAuthTests(unittest.TestCase):
         send = AsyncMock()
         return SimpleNamespace(
             user=SimpleNamespace(id=42),
-            response=SimpleNamespace(send_message=send),
+            response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
+            followup=SimpleNamespace(send=send),
         ), send
 
     def test_provider_recognizes_connected_oauth_key_and_sets_free_model(self):

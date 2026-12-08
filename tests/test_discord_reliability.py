@@ -1,0 +1,184 @@
+"""Slash registration, prompt deferral, error replies, shutdown."""
+
+import asyncio
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from bot.commands import AshenCog
+
+
+class ProviderReliabilityTests(unittest.TestCase):
+    def test_provider_defers_before_database_and_oauth_work(self):
+        events = []
+        send = AsyncMock()
+
+        async def defer(**kwargs):
+            events.append(("defer", kwargs))
+
+        async def fetchone(sql, params=None):
+            events.append(("db", sql))
+
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(defer=defer, send_message=AsyncMock()),
+            followup=SimpleNamespace(send=send),
+        )
+        cog = object.__new__(AshenCog)
+        cog.bot = object()
+        with (
+            patch("bot.commands.db.execute", AsyncMock()) as execute,
+            patch("bot.commands.db.fetchone", AsyncMock(side_effect=fetchone)),
+        ):
+            asyncio.run(
+                AshenCog.provider_cmd.callback(
+                    cog, interaction, SimpleNamespace(value="openai")
+                )
+            )
+
+        self.assertEqual(events[0][0], "defer")
+        self.assertEqual(events[0][1], {"ephemeral": True})
+        self.assertTrue(any(kind == "db" for kind, _ in events))
+        self.assertTrue(execute.await_count >= 1)
+        send.assert_awaited_once()
+        self.assertTrue(send.await_args.kwargs["ephemeral"])
+
+
+class UsageReliabilityTests(unittest.TestCase):
+    def test_usage_defers_before_database_and_uses_followup(self):
+        events = []
+        send = AsyncMock()
+
+        async def defer(**kwargs):
+            events.append(("defer", kwargs))
+
+        async def today(uid):
+            events.append(("today", uid))
+            return 0, 0
+
+        async def fetchall(sql, params=None):
+            events.append(("db", sql))
+            return []
+
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(defer=defer, send_message=AsyncMock()),
+            followup=SimpleNamespace(send=send),
+        )
+        cog = object.__new__(AshenCog)
+        with (
+            patch("bot.commands.limits.today", AsyncMock(side_effect=today)),
+            patch("bot.commands.db.fetchall", AsyncMock(side_effect=fetchall)),
+        ):
+            asyncio.run(AshenCog.usage_cmd.callback(cog, interaction))
+
+        self.assertEqual(events[0], ("defer", {"ephemeral": True}))
+        self.assertGreaterEqual(len(events), 3)
+        send.assert_awaited_once()
+        self.assertTrue(send.await_args.kwargs["ephemeral"])
+        self.assertTrue(send.await_args.args[0].startswith("**Today:**"))
+
+
+class NamedPrivateCommandTests(unittest.TestCase):
+    def test_setup_status_and_help_responses_are_supported(self):
+        # These names remain registered; response style is checked in their
+        # dedicated tests. This guards accidental command removal.
+        for name in ("setup", "status", "help", "usage", "provider"):
+            self.assertTrue(hasattr(AshenCog, name + "_cmd"))
+
+
+class SetupViewErrorTests(unittest.TestCase):
+    def test_provider_picker_handles_component_errors_privately(self):
+        from bot.commands import ProviderPicker
+
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            response=SimpleNamespace(is_done=lambda: False, send_message=send),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        picker = ProviderPicker(None)
+        with patch("bot.commands.log.exception"):
+            asyncio.run(
+                picker.on_error(interaction, RuntimeError("secret"), SimpleNamespace())
+            )
+
+        send.assert_awaited_once()
+        args, kwargs = send.await_args
+        message = args[0] if args else kwargs["content"]
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertIn("again", message.lower())
+        self.assertNotIn("secret", message)
+
+
+class AppCommandErrorTests(unittest.TestCase):
+    def test_unanswered_interaction_gets_private_safe_reply_and_log(self):
+        from main import on_app_command_error
+
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            command=SimpleNamespace(name="setup"),
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(is_done=lambda: False, send_message=send),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        error = RuntimeError("secret provider body should not leak")
+        with patch("main.log.exception") as log_exception:
+            asyncio.run(on_app_command_error(interaction, error))
+
+        send.assert_awaited_once()
+        args, kwargs = send.await_args
+        message = args[0] if args else kwargs["content"]
+        self.assertTrue(kwargs["ephemeral"])
+        self.assertNotIn("secret provider body", message)
+        self.assertIn("try again", message.lower())
+        log_exception.assert_called_once()
+
+    def test_already_deferred_interaction_uses_ephemeral_followup(self):
+        from main import on_app_command_error
+
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            command=SimpleNamespace(name="usage"),
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(is_done=lambda: True, send_message=AsyncMock()),
+            followup=SimpleNamespace(send=send),
+        )
+        with patch("main.log.exception"):
+            asyncio.run(on_app_command_error(interaction, RuntimeError("x")))
+
+        send.assert_awaited_once()
+        self.assertTrue(send.await_args.kwargs["ephemeral"])
+
+
+class DiscordStartupTests(unittest.TestCase):
+    def test_message_content_enabled_without_extra_privileged_intents(self):
+        from main import AshenBot
+
+        bot = AshenBot()
+        self.assertTrue(bot.intents.message_content)
+        self.assertFalse(bot.intents.members)
+        self.assertFalse(bot.intents.presences)
+        self.assertIsNotNone(bot.tree.on_error)
+        asyncio.run(bot.close())
+
+    def test_shared_nekos_client_closed_on_shutdown(self):
+        import main
+
+        bot = object.__new__(main.AshenBot)
+        bot.maint_task = None
+        bot.qotd_task = None
+        bot.http_session = None
+        bot.nekos_client = SimpleNamespace(close=AsyncMock())
+        with (
+            patch.object(main.db, "close"),
+            patch.object(main.webhooks, "clear_webhook_cache"),
+            patch("discord.ext.commands.Bot.close", AsyncMock()) as super_close,
+        ):
+            asyncio.run(main.AshenBot.close(bot))
+
+        bot.nekos_client.close.assert_awaited_once()
+        super_close.assert_awaited_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

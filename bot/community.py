@@ -13,6 +13,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot import chat
+from bot.webhooks import DEFAULT_AVATAR_URL, send_webhook_or_channel
 from core import config, db, gateway, personalities, qotd, toolbox
 
 log = logging.getLogger("ashen.community")
@@ -46,9 +47,11 @@ async def allowed_here(interaction: discord.Interaction) -> bool:
     cid = ch.parent_id if isinstance(ch, discord.Thread) else interaction.channel_id
     if await chat.channel_allowed(interaction.guild_id, cid):
         return True
-    await interaction.response.send_message(
-        "I'm restricted to a different channel on this server.", ephemeral=True
-    )
+    message = "I'm restricted to a different channel on this server."
+    if interaction.response.is_done():
+        await interaction.followup.send(message, ephemeral=True)
+    else:
+        await interaction.response.send_message(message, ephemeral=True)
     return False
 
 
@@ -107,6 +110,7 @@ class CommunityCog(commands.Cog):
 
     @character.command(name="say", description="Talk to a character; they answer in this channel")
     async def character_say(self, interaction: discord.Interaction, name: str, message: app_commands.Range[str, 1, 2000]):
+        await interaction.response.defer()
         if not await allowed_here(interaction):
             return
         uid = interaction.user.id
@@ -114,32 +118,27 @@ class CommunityCog(commands.Cog):
             "SELECT id, name, prompt, avatar_url FROM characters WHERE owner_id=? AND name=?", (uid, name.strip())
         )
         if not row:
-            await interaction.response.send_message("No character with that name. See `/character list`.", ephemeral=True)
+            await interaction.followup.send("No character with that name. See `/character list`.", ephemeral=True)
             return
-        await interaction.response.defer()
         await interaction.followup.send(f"💬 **{interaction.user.display_name}:** {message}")
         system = row["prompt"] + "\nStay in character. Keep replies under 1500 characters."
         try:
             text = await chat.simple_reply(self.bot, uid, f"char:{interaction.channel_id}:{row['id']}", message, system)
             channel = interaction.channel
-            target = channel.parent if isinstance(channel, discord.Thread) else channel
-            hook = None
-            for h in await target.webhooks():
-                if h.token and h.user and h.user.id == self.bot.user.id:
-                    hook = h
-                    break
-            if hook is None:
-                hook = await target.create_webhook(name="AshenAI Characters")
-            kw = {"thread": channel} if isinstance(channel, discord.Thread) else {}
             for i in range(0, len(text), 1900):
-                await hook.send(text[i:i + 1900], username=row["name"], avatar_url=row["avatar_url"] or discord.utils.MISSING, **kw)
+                await send_webhook_or_channel(
+                    channel,
+                    text[i:i + 1900],
+                    username=row["name"],
+                    avatar_url=row["avatar_url"] or DEFAULT_AVATAR_URL,
+                )
         except chat.UserError as e:
             await interaction.followup.send(f"⚠️ {e}", ephemeral=True)
         except gateway.GatewayError as e:
             await interaction.followup.send(f"❌ {e.user_message}", ephemeral=True)
-        except (discord.Forbidden, AttributeError):
+        except discord.HTTPException:
             await interaction.followup.send(
-                "I need the **Manage Webhooks** permission in a normal text channel.", ephemeral=True
+                "I need permission to send in this normal text channel.", ephemeral=True
             )
 
     @character.command(name="publish", description="Turn one of your characters into a share code")

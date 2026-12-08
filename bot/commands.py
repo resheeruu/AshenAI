@@ -59,7 +59,13 @@ def _provider_emoji(provider: str):
     if not emoji_id:
         emoji_id = _load_runtime_provider_emojis().get(provider)
     if emoji_id:
-        return discord.PartialEmoji(name=provider, id=int(emoji_id))
+        try:
+            numeric_id = int(emoji_id)
+            if numeric_id <= 0:
+                raise ValueError
+            return discord.PartialEmoji(name=provider, id=numeric_id)
+        except (TypeError, ValueError, OverflowError):
+            log.warning("invalid cached provider emoji id provider=%s", provider)
     return _PROVIDER_FALLBACK_EMOJI.get(provider)
 
 
@@ -237,6 +243,19 @@ class ProviderPicker(discord.ui.View):
         )
         self.select.callback = self.on_select
         self.add_item(self.select)
+
+    async def on_error(
+        self, interaction: discord.Interaction, error: Exception, item
+    ) -> None:
+        log.exception("provider picker failed error=%s", type(error).__name__)
+        message = "Something went wrong. Try `/setup` again in a moment."
+        try:
+            if interaction.response.is_done():
+                await interaction.followup.send(message, ephemeral=True)
+            else:
+                await interaction.response.send_message(message, ephemeral=True)
+        except discord.HTTPException:
+            log.exception("provider picker error reply failed")
 
     async def on_select(self, interaction: discord.Interaction):
         provider = self.select.values[0]
@@ -650,6 +669,7 @@ class AshenCog(commands.Cog):
     async def provider_cmd(
         self, interaction: discord.Interaction, name: app_commands.Choice[str]
     ):
+        await interaction.response.defer(ephemeral=True)
         uid = interaction.user.id
         chosen = name.value
         free_default = models.default_free_model(chosen)
@@ -710,7 +730,7 @@ class AshenCog(commands.Cog):
             "ON CONFLICT(user_id) DO UPDATE SET provider=excluded.provider, model=excluded.model",
             (uid, effective_provider, effective_model, int(time.time())),
         )
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Provider set to **{provider_branding.provider_label(effective_provider)}**. {extra}",
             ephemeral=True,
         )
@@ -1159,6 +1179,7 @@ class AshenCog(commands.Cog):
 
     @app_commands.command(name="usage", description="See your usage and daily limits")
     async def usage_cmd(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
         uid = interaction.user.id
         n, t = await limits.today(uid)
         week = int(time.time()) - 7 * 86400
@@ -1200,7 +1221,7 @@ class AshenCog(commands.Cog):
             "",
             "-# Tokens are shown only when your provider reports them. Your real bill is on your provider's dashboard.",
         ]
-        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+        await interaction.followup.send("\n".join(lines), ephemeral=True)
 
     @app_commands.command(
         name="export",
@@ -1568,41 +1589,37 @@ class AshenCog(commands.Cog):
         )
         e.add_field(
             name="Start",
-            value="` /setup `\nNo key? Global free `openrouter/free` works.",
+            value="`/setup`\nNo key? Global free `openrouter/free`.",
             inline=False,
         )
         e.add_field(
             name="Talk",
-            value="` /chat `\n` /ask `\n@mention me\nIn DMs just type",
+            value="`/chat`\n`/ask`\n@mention me\nIn DMs just type",
             inline=False,
         )
         e.add_field(
             name="Fun",
-            value=(
-                "` /trivia ` 5-min quiz\n"
-                "` /quiz ` 5-min quiz\n"
-                "` /arena `\n` /compare `\n` /character `"
-            ),
+            value="`/trivia`\n`/quiz`\n`/arena`\n`/compare`\n`/character`\n`ash hug`",
             inline=False,
         )
         e.add_field(
             name="Tune",
-            value="` /provider `\n` /model `\n` /personality `\n` /reset `\n` /budget `",
+            value="`/provider`\n`/model`\n`/personality`\n`/reset`\n`/budget`",
             inline=False,
         )
         e.add_field(
             name="Account",
-            value="` /usage `\n` /status `\n` /export `\n` /revoke `\n` /deletedata `",
+            value="`/usage`\n`/status`\n`/export`\n`/revoke`\n`/deletedata`",
             inline=False,
         )
         e.add_field(
             name="Apps",
-            value="Right-click a message:\nSummarize / Translate",
+            value="Right-click a message:\nSummarize\nTranslate",
             inline=False,
         )
         e.add_field(
             name="Privacy",
-            value="🔒 Key typed in a private window, encrypted, never shown again.\nServer admins cannot see it.",
+            value="🔒 Private key window.\nEncrypted; never shown again.\nServer admins cannot see it.",
             inline=False,
         )
         e.set_footer(

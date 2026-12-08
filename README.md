@@ -23,6 +23,7 @@ A free Discord AI bot where **every user brings their own API key**. One bot, ma
 **Study, games and fun (no AI cost unless noted)**
 
 - **`/quiz` `/trivia`** — unified five-minute multiple-choice quizzes with A–D buttons, scoring, auto-advance and auto-delete; `/trivia` uses `/quiz`, `/trivia` can omit the topic, and `count` selects **1–5** questions.
+- **`ash <action> [@target / text]`** — reaction GIFs, case-insensitive; actions: `hug`, `pat`, `wave`, `wink`, `dance`, `smug`, `cry`, `slap`, `bite`, `bonk`, `poke`, `happy`, `laugh`. Example: `ash hug @friend / hi`. Ember embeds include GIF URLs + anime/artist/source metadata when available; webhook persona delivery reuses one webhook per channel with normal reply fallback.
 - **`/remind` `/reminders`** — reminders that survive a restart.
 - **`/remember` `/notes`** — personal notes, optionally folded into your system prompt.
 - **`/arena` `/leaderboard` `/toolbox` `/qotd`** — side-by-side model battles the server votes on, points, one-shot fun prompts and a daily question.
@@ -124,7 +125,7 @@ Before publishing, replace the `#invite` placeholder with your real bot invite l
 python -m unittest discover -s tests -v
 ```
 
-224 tests, no Discord and no internet required:
+251 tests, no Discord and no internet required:
 
 - **`test_core.py`** — encryption round-trips, wrong-user decryption blocked, tampering detected, stream parsers (OpenAI and Anthropic styles), code-block-safe splitting, key-shaped text detection, SVG charts, usage insights, per-user history isolation, daily limits, retention, ciphertext-only database, and the streaming-to-Discord splitter wiring.
 - **`test_release03.py`** — system-prompt precedence, toolbox prompts, the daily question, trivia parsing, expiry cleanup.
@@ -145,7 +146,7 @@ python -m unittest discover -s tests -v
 
 ## Status
 
-Release 0.5 — 224 automated tests pass. The live Discord, Bifrost and provider connection is Phase 1/2 of the build guide and needs a real bot token and API keys.
+Release 0.5 — 251 automated tests pass. The live Discord, Bifrost and provider connection is Phase 1/2 of the build guide and needs a real bot token and API keys.
 
 Known gaps, tracked rather than hidden:
 

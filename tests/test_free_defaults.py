@@ -160,7 +160,8 @@ class ProviderAndSetupFreeDefaultTests(unittest.TestCase):
         return (
             SimpleNamespace(
                 user=SimpleNamespace(id=42),
-                response=SimpleNamespace(send_message=send),
+                response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
+                followup=SimpleNamespace(send=send),
             ),
             send,
         )
@@ -396,6 +397,16 @@ class SetupModelListTests(unittest.TestCase):
             emoji = _provider_emoji("openai")
         self.assertEqual(emoji.id, 987654321)
         self.assertEqual(emoji.name, "openai")
+
+    def test_invalid_cached_provider_emoji_id_uses_fallback(self):
+        from bot.commands import _PROVIDER_FALLBACK_EMOJI, _provider_emoji
+
+        with patch(
+            "bot.commands._load_runtime_provider_emojis",
+            return_value={"openai": "not-a-discord-id"},
+        ):
+            emoji = _provider_emoji("openai")
+        self.assertEqual(emoji, _PROVIDER_FALLBACK_EMOJI["openai"])
 
     def test_provider_label_uses_custom_id_then_fallback_icon(self):
         from core import provider_branding
