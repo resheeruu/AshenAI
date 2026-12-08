@@ -160,6 +160,14 @@ class RevisionWebsiteTests(unittest.TestCase):
         self.assertNotIn("Starter allowance", source)
         self.assertNotIn("/starter", source)
         self.assertNotIn("Free to try, yours to keep", source)
+        self.assertNotIn('href="#invite"', source)
+        self.assertNotIn('href="#"', source)
+        self.assertIn("https://discord.com/oauth2/authorize?", source)
+        self.assertIn("applications.commands", source)
+        self.assertIn("https://discord.gg/q98Cx96pA", source)
+        self.assertIn('href="../privacy.html"', source)
+        self.assertIn('href="../terms.html"', source)
+        self.assertIn('href="../status.html"', source)
         self.assertTrue((ROOT / "website" / "index.html").exists())
 
     def test_reusable_css_and_sprite_are_available_and_referenced_icons_exist(self):
