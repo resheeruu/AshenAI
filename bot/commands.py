@@ -483,25 +483,74 @@ class AshenCog(commands.Cog):
             f"Provider set to **{effective_provider}**. {extra}", ephemeral=True
         )
 
-    @app_commands.command(name="model", description="Set the model name to use")
-    @app_commands.describe(name="Model name exactly as in your provider's docs")
+    @app_commands.command(name="model", description="View or set your current model")
+    @app_commands.describe(
+        name="Optional: model name exactly as in your provider's docs"
+    )
     async def model_cmd(
-        self, interaction: discord.Interaction, name: app_commands.Range[str, 1, 100]
+        self,
+        interaction: discord.Interaction,
+        name: Optional[app_commands.Range[str, 1, 100]] = None,
     ):
-        clean = name.strip()
-        if not clean:
-            await interaction.response.send_message(
-                "Give me a model name.", ephemeral=True
+        # Acknowledge first: Discord's initial-response deadline is ~3s, and a
+        # DB/network lookup before responding can show up as
+        # "application did not respond".
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if name is None:
+                provider, model = await gateway.resolve_provider(interaction.user.id)
+                if provider != "openrouter":
+                    oauth_key = await chat.maybe_migrate_existing_oauth(
+                        interaction.user.id
+                    )
+                    if oauth_key:
+                        provider, model = "openrouter", "openrouter/free"
+                await interaction.followup.send(
+                    f"Current provider: {provider}\nCurrent model: {model}",
+                    ephemeral=True,
+                )
+                return
+
+            clean = name.strip()
+            if not clean:
+                await interaction.followup.send(
+                    "Give me a model name, or run `/model` with no argument to view yours.",
+                    ephemeral=True,
+                )
+                return
+
+            row = await db.fetchone(
+                "SELECT provider FROM users WHERE user_id=?",
+                (interaction.user.id,),
             )
-            return
-        await db.execute(
-            "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
-            (interaction.user.id, clean, int(time.time())),
-        )
-        await interaction.response.send_message(
-            f"Model set to **{clean}**.", ephemeral=True
-        )
+            provider = row["provider"] if row and row["provider"] else None
+            note = ""
+            if (
+                provider == "openrouter"
+                and config.OPENROUTER_FREE_ONLY
+                and not models.is_free_model(provider, clean)
+            ):
+                clean = models.default_free_model(provider) or "openrouter/free"
+                note = " Free-only mode is on, so I set the free model instead."
+
+            await db.execute(
+                "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?) "
+                "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
+                (interaction.user.id, clean, int(time.time())),
+            )
+            await interaction.followup.send(
+                f"Model set to **{clean}**.{note}", ephemeral=True
+            )
+        except Exception as exc:  # noqa: BLE001 - user-facing lookup failure
+            log.warning(
+                "model lookup/update failed for user %s: %s",
+                interaction.user.id,
+                type(exc).__name__,
+            )
+            await interaction.followup.send(
+                "Couldn't load or update your current model selection. Try again in a moment.",
+                ephemeral=True,
+            )
 
     @model_cmd.autocomplete("name")
     async def model_autocomplete(self, interaction: discord.Interaction, current: str):
@@ -538,47 +587,6 @@ class AshenCog(commands.Cog):
             else f"You had no **{provider.value}** key saved."
         )
         await interaction.response.send_message(msg, ephemeral=True)
-
-    @app_commands.command(name="models", description="View your model selection")
-    async def models_cmd(self, interaction: discord.Interaction):
-        # Acknowledge first: Discord's initial-response deadline is ~3s, and a
-        # DB lookup before responding can show up as "application did not respond".
-        await interaction.response.defer(ephemeral=True)
-        try:
-            provider, model = await gateway.resolve_provider(interaction.user.id)
-            if provider != "openrouter":
-                oauth_key = await chat.maybe_migrate_existing_oauth(interaction.user.id)
-                if oauth_key:
-                    provider, model = "openrouter", "openrouter/free"
-        except Exception as exc:  # noqa: BLE001 - user-facing lookup failure
-            log.warning(
-                "models lookup failed for user %s: %s",
-                interaction.user.id,
-                type(exc).__name__,
-            )
-            await interaction.followup.send(
-                "Couldn't load your current model selection. Try again in a moment.",
-                ephemeral=True,
-            )
-            return
-        await interaction.followup.send(
-            f"Current provider: {provider}\nCurrent model: {model}",
-            ephemeral=True,
-        )
-
-    @app_commands.command(name="set-model", description="Set your OpenRouter model")
-    @app_commands.describe(model="Model name")
-    async def set_model_cmd(self, interaction: discord.Interaction, model: str):
-        from core import db
-
-        await db.execute(
-            "INSERT INTO users(user_id, model, created_at) VALUES(?,?,?)"
-            "ON CONFLICT(user_id) DO UPDATE SET model=excluded.model",
-            (interaction.user.id, model, int(time.time())),
-        )
-        await interaction.response.send_message(
-            f"Your model is set to {model}.", ephemeral=True
-        )
 
     @app_commands.command(
         name="deletedata",

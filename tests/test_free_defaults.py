@@ -232,7 +232,7 @@ class ModelsCommandTests(unittest.TestCase):
             "bot.commands.gateway.resolve_provider",
             AsyncMock(return_value=("openrouter", "openrouter/free")),
         ):
-            asyncio.run(AshenCog.models_cmd.callback(cog, interaction))
+            asyncio.run(AshenCog.model_cmd.callback(cog, interaction, None))
 
         defer.assert_awaited_once()
         message = send.await_args.args[0]
@@ -248,7 +248,52 @@ class ModelsCommandTests(unittest.TestCase):
             "bot.commands.gateway.resolve_provider",
             AsyncMock(side_effect=RuntimeError("db busy")),
         ):
-            asyncio.run(AshenCog.models_cmd.callback(cog, interaction))
+            asyncio.run(AshenCog.model_cmd.callback(cog, interaction, None))
 
         defer.assert_awaited_once()
         self.assertIn("Couldn't load", send.await_args.args[0])
+
+    def test_model_without_argument_is_the_only_model_command(self):
+        from bot.commands import AshenCog
+
+        self.assertFalse(hasattr(AshenCog, "models_cmd"))
+        self.assertFalse(hasattr(AshenCog, "set_model_cmd"))
+        self.assertTrue(hasattr(AshenCog, "model_cmd"))
+
+    def test_model_sets_requested_model_after_defer(self):
+        from bot.commands import AshenCog
+
+        interaction, defer, send = self._interaction()
+        cog = object.__new__(AshenCog)
+        with (
+            patch("bot.commands.db.execute", AsyncMock()) as execute,
+            patch(
+                "bot.commands.db.fetchone",
+                AsyncMock(return_value={"provider": "groq"}),
+            ),
+        ):
+            asyncio.run(
+                AshenCog.model_cmd.callback(cog, interaction, "llama-3.3-70b-versatile")
+            )
+
+        defer.assert_awaited_once()
+        self.assertIn("llama-3.3-70b-versatile", send.await_args.args[0])
+        self.assertIn("llama-3.3-70b-versatile", execute.await_args.args[1])
+
+    def test_model_normalizes_paid_openrouter_choice_to_free(self):
+        from bot.commands import AshenCog
+
+        interaction, _, send = self._interaction()
+        cog = object.__new__(AshenCog)
+        with (
+            patch("bot.commands.db.execute", AsyncMock()) as execute,
+            patch(
+                "bot.commands.db.fetchone",
+                AsyncMock(return_value={"provider": "openrouter"}),
+            ),
+        ):
+            asyncio.run(AshenCog.model_cmd.callback(cog, interaction, "openai/gpt-4o"))
+
+        message = send.await_args.args[0]
+        self.assertIn("openrouter/free", message)
+        self.assertIn("openrouter/free", execute.await_args.args[1])
