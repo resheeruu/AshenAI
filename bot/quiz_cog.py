@@ -94,6 +94,24 @@ class QuizCog(commands.Cog):
     async def quiz_cmd(
         self, interaction: discord.Interaction, topic: str, count: int = 3
     ):
+        await self.start_quiz(interaction, topic, count)
+
+    @app_commands.command(
+        name="trivia", description="Start a multiple-choice quiz (same as /quiz)"
+    )
+    @app_commands.describe(topic="Quiz topic", count="Number of questions (default 3)")
+    async def trivia_cmd(
+        self,
+        interaction: discord.Interaction,
+        topic: str = "General knowledge",
+        count: int = 3,
+    ):
+        await self.start_quiz(interaction, topic, count)
+
+    async def start_quiz(
+        self, interaction: discord.Interaction, topic: str, count: int = 3
+    ):
+        """Shared `/quiz` + `/trivia` entry point; five-minute prompts."""
         if interaction.guild_id is None:
             await interaction.response.send_message(
                 "❌ /quiz cannot be used in DMs.", ephemeral=True
@@ -134,9 +152,14 @@ class QuizCog(commands.Cog):
             index=1,
             total=total,
         )
-        await interaction.followup.send(
-            _format_question(topic, q, 1, total), view=view, ephemeral=True
+        message = await interaction.followup.send(
+            _format_question(topic, q, 1, total),
+            view=view,
+            ephemeral=True,
+            wait=True,
         )
+        if message is not None:
+            view.message = message
 
 
 class QuizView(discord.ui.View):
@@ -182,7 +205,7 @@ class QuizView(discord.ui.View):
             except discord.HTTPException:
                 pass
 
-    def _schedule_delete(self, message, delay: float = 30) -> None:
+    def _schedule_delete(self, message, delay: float = 300) -> None:
         async def _delete_later():
             await asyncio.sleep(delay)
             try:
@@ -243,7 +266,7 @@ class QuizView(discord.ui.View):
                 await interaction.message.edit(content=content, view=self)
             except discord.HTTPException:
                 pass
-            self._schedule_delete(interaction.message, 30)
+            self._schedule_delete(interaction.message, 300)
             self.stop()
             return
 
@@ -297,6 +320,7 @@ class QuizView(discord.ui.View):
             score=self.score,
             previous_questions=self.previous_questions + [self.question_text],
         )
+        next_view.message = interaction.message
         self.stop()
         try:
             await interaction.message.edit(

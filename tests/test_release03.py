@@ -378,6 +378,7 @@ class QuizFlowTests(unittest.TestCase):
         next_view = message.edit.await_args.kwargs["view"]
         self.assertEqual(next_view.correct_idx, 2)
         self.assertEqual(next_view.score, 1)
+        self.assertIs(next_view.message, message)
 
     def test_final_answer_shows_score_and_schedules_cleanup(self):
         view = self._view(index=3, total=3, score=2, question_text="q3")

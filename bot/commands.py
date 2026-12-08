@@ -1380,7 +1380,8 @@ class AshenCog(commands.Cog):
     # ----- global provider controls (owner only) -----
 
     @app_commands.command(
-        name="global_status", description="View global OpenRouter provider status"
+        name="global_status",
+        description="View bot and global OpenRouter status (owner only)",
     )
     async def global_status_cmd(self, interaction: discord.Interaction):
         if config.OWNER_ID is None or interaction.user.id != config.OWNER_ID:
@@ -1388,19 +1389,7 @@ class AshenCog(commands.Cog):
                 "This command is for the bot owner.", ephemeral=True
             )
             return
-        lines = [
-            "**Global OpenRouter Configuration:**",
-            f"- Provider: {config.OPENROUTER_DEFAULT_PROVIDER}",
-            f"- Model: {config.OPENROUTER_DEFAULT_MODEL}",
-            f"- Free-only mode: {config.OPENROUTER_FREE_ONLY}",
-            f"- Global request cap: {config.OPENROUTER_GLOBAL_REQUEST_CAP} per day",
-            f"- Global token cap: {config.OPENROUTER_GLOBAL_TOKEN_CAP} per day",
-            f"- Global concurrent limit: {config.OPENROUTER_GLOBAL_CONCURRENT}",
-            "",
-            "-# Users without personal providers use the global free option.",
-            "-# Users with personal providers configured use their own keys.",
-        ]
-        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+        await self._send_status(interaction)
 
     @app_commands.command(
         name="set_global_request_limit",
@@ -1471,6 +1460,9 @@ class AshenCog(commands.Cog):
         name="status", description="Is the bot and the gateway healthy?"
     )
     async def status_cmd(self, interaction: discord.Interaction):
+        await self._send_status(interaction)
+
+    async def _send_status(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         started = getattr(interaction.client, "started_at", time.time())
         secs = max(0, int(time.time() - started))
@@ -1534,6 +1526,20 @@ class AshenCog(commands.Cog):
                 else ""
             )
             lines += ["", f"**Hint:**{detail} {hint}"]
+        if config.OWNER_ID is not None and interaction.user.id == config.OWNER_ID:
+            lines += [
+                "",
+                "**Global OpenRouter Configuration:**",
+                f"- Provider: {config.OPENROUTER_DEFAULT_PROVIDER}",
+                f"- Model: {config.OPENROUTER_DEFAULT_MODEL}",
+                f"- Free-only mode: {config.OPENROUTER_FREE_ONLY}",
+                f"- Global request cap: {config.OPENROUTER_GLOBAL_REQUEST_CAP} per day",
+                f"- Global token cap: {config.OPENROUTER_GLOBAL_TOKEN_CAP} per day",
+                f"- Global concurrent limit: {config.OPENROUTER_GLOBAL_CONCURRENT}",
+                "",
+                "-# Users without personal providers use the global free option.",
+                "-# Users with personal providers configured use their own keys.",
+            ]
         await interaction.followup.send("\n".join(lines), ephemeral=True)
 
     @app_commands.command(

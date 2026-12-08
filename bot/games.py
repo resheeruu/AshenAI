@@ -16,7 +16,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot import chat
-from core import db, gateway, limits, trivia
+from core import db, gateway, limits
 
 log = logging.getLogger("ashen.games")
 
@@ -109,126 +109,6 @@ class GamesCog(commands.Cog):
             raise
         except Exception as exc:  # noqa: BLE001 - cleanup must never crash the bot
             log.warning("trivia expiry cleanup failed: %s", type(exc).__name__)
-
-    # ---------------- B3: trivia ----------------
-
-    @app_commands.command(
-        name="trivia", description="Answer a trivia question and score for this server"
-    )
-    async def trivia_cmd(self, interaction: discord.Interaction):
-        if not await allowed_here(interaction):
-            return
-        await interaction.response.defer()
-        uid = interaction.user.id
-        now = int(time.time())
-        # one open round per channel; sweep expired ones (and their prompts)
-        await self._sweep_expired_trivia(interaction.channel_id, now)
-        open_row = await db.fetchone(
-            "SELECT id FROM games WHERE channel_id=? AND type='trivia'",
-            (interaction.channel_id,),
-        )
-        if open_row:
-            await interaction.followup.send(
-                "❓ There is already an open trivia round here — answer it first!",
-                ephemeral=True,
-            )
-            return
-        try:
-            blocked = await limits.check(uid)
-            if blocked:
-                raise chat.UserError(blocked)
-            setup = await chat.load_setup(uid)
-        except chat.UserError as e:
-            await interaction.followup.send(f"⚠️ {e}", ephemeral=True)
-            return
-        system, _ = await chat.build_system(
-            self.bot, uid, scope_for(interaction.channel_id), setup
-        )
-
-        question = None
-        calls = 0
-        for attempt in range(2):  # retry once on bad JSON (guide B3)
-            if calls >= MAX_CALLS:
-                break
-            try:
-                async with self.bot.sem:
-                    raw, usage = await gateway.complete(
-                        self.bot.http_session,
-                        setup["provider"],
-                        setup["model"],
-                        setup["key"],
-                        [
-                            {"role": "system", "content": system},
-                            {"role": "user", "content": trivia.PROMPT},
-                        ],
-                    )
-                calls += 1
-                await chat.record_usage(
-                    uid, setup["provider"], setup["model"], usage, "success"
-                )
-                question = trivia.parse_question(raw)
-            except gateway.GatewayError as e:
-                calls += 1
-                await chat.record_usage(
-                    uid, setup["provider"], setup["model"], None, "failed"
-                )
-                await interaction.followup.send(f"❌ {e.user_message}", ephemeral=True)
-                return
-            if question:
-                break
-        if not question:
-            await interaction.followup.send(
-                "❌ The model did not return a usable question. Try again.",
-                ephemeral=True,
-            )
-            return
-
-        state = {
-            "question": question["question"],
-            "options": question["options"],
-            "correct": question["correct"],
-            "answered_by": None,
-            "calls": calls,
-        }
-        game_id = await db.insert_id(
-            "INSERT INTO games(channel_id, type, state_json, started_by, expires_at, created_at) "
-            "VALUES(?,?,?,?,?,?)",
-            (
-                interaction.channel_id,
-                "trivia",
-                json.dumps(state),
-                uid,
-                now + GAME_TTL,
-                now,
-            ),
-        )
-        lines = [
-            f"❓ **Trivia** — first correct answer scores a point for this server.",
-            "",
-            f"**{question['question']}**",
-            "",
-        ]
-        for i, opt in enumerate(question["options"]):
-            lines.append(f"**{LETTERS[i]})** {opt}")
-        lines += [
-            "",
-            f"-# Started by {interaction.user.mention} · their key pays · "
-            f"{calls} of {MAX_CALLS} AI requests · closes in 5 minutes",
-        ]
-        view = TriviaView(game_id)
-        message = await interaction.followup.send(
-            "\n".join(lines), view=view, wait=True
-        )
-        if message is not None:
-            state["message_id"] = message.id
-            state["channel_id"] = interaction.channel_id
-            await db.execute(
-                "UPDATE games SET state_json=? WHERE id=?",
-                (json.dumps(state), game_id),
-            )
-            asyncio.create_task(
-                self._expire_trivia_message(game_id, message, now + GAME_TTL)
-            )
 
     # ---------------- B4: arena ----------------
 
