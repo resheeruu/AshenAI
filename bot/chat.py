@@ -72,6 +72,23 @@ def gateway_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {secret}"} if secret else {}
 
 
+def oauth_key_error(status: int) -> str | None:
+    """Distinct, secret-safe user message for a failed gateway key fetch.
+
+    None means 'no key stored yet' — the caller may fall back to a pasted key.
+    """
+    if status in (401, 403):
+        return (
+            "The OAuth gateway rejected the bot's credentials. "
+            "Ask the bot owner to check the gateway secret."
+        )
+    if status >= 500:
+        return "The OAuth gateway is unavailable right now. Ask the bot owner if it persists."
+    if status == 404:
+        return None
+    return f"The OAuth gateway returned HTTP {status}. Try again in a moment."
+
+
 async def load_oauth_key(user_id: int, provider: str = "openrouter") -> str | None:
     """Fetch a decrypted OAuth-held credential from the gateway, if one exists.
 
@@ -93,15 +110,25 @@ async def load_oauth_key(user_id: int, provider: str = "openrouter") -> str | No
                 timeout=aiohttp.ClientTimeout(total=20),
             ) as resp:
                 if resp.status != 200:
+                    body = (await resp.text())[:200]
+                    log.warning(
+                        "oauth key fetch failed for user %s: status=%s body=%s",
+                        user_id,
+                        resp.status,
+                        body,
+                    )
+                    message = oauth_key_error(resp.status)
+                    if message:
+                        raise UserError(message)
                     return None
                 data = await resp.json(content_type=None)
         key = data.get("accessToken") if isinstance(data, dict) else None
         if isinstance(key, str) and len(key) >= 8:
             return key
+    except UserError:
+        raise
     except Exception as exc:
-        log.warning(
-            "oauth key fetch failed for user %s: %s", user_id, type(exc).__name__
-        )
+        log.warning("oauth key fetch failed for user %s: %s", user_id, exc)
         return None
     return None
 

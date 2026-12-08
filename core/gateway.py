@@ -42,7 +42,8 @@ class GatewayError(Exception):
         self.status = status
 
 
-def _explain(status: int) -> str:
+def _explain(status: int, provider: str = "the provider") -> str:
+    """User-safe explanation with a concrete next step, no response bodies."""
     if status in (401, 403):
         return "The provider rejected your API key. Re-enter it with `/setup`."
     if status == 402:
@@ -53,8 +54,19 @@ def _explain(status: int) -> str:
         return "Rate limit or quota reached on your provider account. Wait a bit or check your plan."
     if status == 400:
         return "The provider rejected the request. The model name may be wrong. Check `/model`."
+    if status == 503:
+        return (
+            f"{provider} is temporarily overloaded (HTTP 503). Try again in a moment, "
+            "or switch models with `/model`."
+        )
+    if status == 502:
+        return "The provider gateway is temporarily unavailable (HTTP 502). Try again shortly."
+    if status == 504:
+        return (
+            "The provider gateway did not answer in time (HTTP 504). Try again shortly."
+        )
     if status >= 500:
-        return "The provider (or the gateway) had a server error. Try again soon."
+        return f"{provider} had a server error (HTTP {status}). Try again soon."
     return f"Unexpected response from the provider (HTTP {status})."
 
 
@@ -176,7 +188,7 @@ async def stream_chat(
                     log.warning(
                         "provider=%s status=%s body=%s", provider, resp.status, body
                     )
-                    raise GatewayError(_explain(resp.status), resp.status)
+                    raise GatewayError(_explain(resp.status, provider), resp.status)
                 async for line in _lines(resp):
                     for kind, val in parse_openai_line(line):
                         if kind == "error":
@@ -187,6 +199,7 @@ async def stream_chat(
                             yield kind, val
                 return
     except asyncio.TimeoutError:
+        log.warning("provider=%s model=%s request timed out", provider, model)
         raise GatewayError("The provider took too long to answer. Try again.")
     except aiohttp.ClientConnectorError:
         where = "the Bifrost gateway" if config.BIFROST_URL else "the provider"
@@ -194,8 +207,16 @@ async def stream_chat(
         raise GatewayError(
             f"Could not reach {where}. If this keeps happening, tell the bot owner."
         )
-    except aiohttp.ClientError:
-        raise GatewayError("Network error while talking to the AI service. Try again.")
+    except aiohttp.ClientError as exc:
+        log.warning(
+            "provider=%s model=%s network error: %s",
+            provider,
+            model,
+            type(exc).__name__,
+        )
+        raise GatewayError(
+            "Network error while talking to the AI service. Try again."
+        ) from exc
 
 
 async def _stream_anthropic(session, model, api_key, messages, timeout):
@@ -216,7 +237,7 @@ async def _stream_anthropic(session, model, api_key, messages, timeout):
         if resp.status != 200:
             body = _redact((await resp.text())[:300], api_key)
             log.warning("provider=anthropic status=%s body=%s", resp.status, body)
-            raise GatewayError(_explain(resp.status), resp.status)
+            raise GatewayError(_explain(resp.status, "anthropic"), resp.status)
         async for line in _lines(resp):
             for kind, val in parser.feed(line):
                 if kind == "error":
