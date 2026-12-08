@@ -160,7 +160,10 @@ function textToBase64Url(text: string): string {
 }
 
 function base64UrlToBytes(input: string): Uint8Array {
-  const b64 = input.replace(/-/g, "+").replace(/_/g, "/");
+  // Secrets copied from a dashboard often carry a trailing newline or quotes.
+  // Accept standard (+/) and URL-safe (-_) base64, with or without padding.
+  const cleaned = input.trim().replace(/^["']|["']$/g, "");
+  const b64 = cleaned.replace(/-/g, "+").replace(/_/g, "/");
   const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
   const bin = atob(padded);
   const out = new Uint8Array(bin.length);
@@ -196,7 +199,9 @@ function decodeOAuthSecret(raw: unknown): Uint8Array {
   try {
     bytes = base64UrlToBytes(raw);
   } catch {
-    throw new Error("OAUTH_SECRET is not valid base64");
+    throw new Error(
+      "OAUTH_SECRET is not valid base64 (expected 32 bytes, standard or URL-safe, no quotes/whitespace)",
+    );
   }
   if (bytes.length !== 32) {
     throw new Error("OAUTH_SECRET must be a 32-byte random value");

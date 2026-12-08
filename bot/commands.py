@@ -213,7 +213,9 @@ class OpenRouterPicker(discord.ui.View):
                     raise RuntimeError(f"gateway returned {resp.status}: {body}")
                 data = await resp.json()
         except Exception as exc:  # noqa: BLE001 - any failure is user-facing here
-            log.warning("oauth start failed for user %s: %s", uid, type(exc).__name__)
+            # Include the gateway status/body so a failing Worker is diagnosable
+            # from the console (it contains no secrets).
+            log.warning("oauth start failed for user %s: %s", uid, exc)
             await interaction.followup.send(
                 "❌ Couldn't reach the OAuth gateway. Try again in a moment, or "
                 "choose **Paste API key**.",
