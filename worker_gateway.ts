@@ -408,9 +408,10 @@ async function encryptCredential(
   userId: number,
   provider: string,
   cryptoKey: CryptoKey,
-): Promise<{ ciphertext: ArrayBuffer; nonce: Uint8Array }> {
+): Promise<{ ciphertext: ArrayBuffer; nonce: Uint8Array<ArrayBuffer> }> {
   const plainBytes = new TextEncoder().encode(plaintext);
-  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const nonce = new Uint8Array(12);
+  crypto.getRandomValues(nonce);
   const aad = new TextEncoder().encode(`${userId}:${provider}`);
 
   const ciphertext = await crypto.subtle.encrypt(
