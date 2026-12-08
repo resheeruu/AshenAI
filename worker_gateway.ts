@@ -174,7 +174,7 @@ async function sha256Bytes(data: Uint8Array): Promise<Uint8Array> {
 }
 
 /** Constant-time comparison — never leaks a length-independent prefix. */
-function constantTimeEqual(a: string, b: string): boolean {
+export function constantTimeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -240,7 +240,7 @@ async function deriveAesKey(raw: unknown): Promise<CryptoKey> {
  * issued_at/expiration are unix SECONDS, matching Python `int(time.time())`.
  * The secret is the base64-decoded 32-byte OAUTH_SECRET.
  */
-async function generateTicket(
+export async function generateTicket(
   userId: number,
   secretBytes: Uint8Array,
   ttlSeconds: number,
@@ -271,7 +271,7 @@ interface ParsedTicket {
  * protection is the separate atomic UPDATE in the callback handler.
  * Returns null for any malformed, expired, future-dated or tampered ticket.
  */
-async function verifyTicket(
+export async function verifyTicket(
   ticket: string,
   secretBytes: Uint8Array,
 ): Promise<ParsedTicket | null> {
@@ -330,7 +330,7 @@ async function consumeTicket(db: D1Database, ticket: string): Promise<boolean> {
 // ─── PKCE ──────────────────────────────────────────────────────────────
 
 /** Real S256 via WebCrypto — the previous rolling-hash "placeholder" is gone. */
-async function generatePKCEPair(): Promise<PKCEPair> {
+export async function generatePKCEPair(): Promise<PKCEPair> {
   const verifierBytes = crypto.getRandomValues(new Uint8Array(32));
   const codeVerifier = bytesToBase64Url(verifierBytes);
   const codeChallenge = bytesToBase64Url(
