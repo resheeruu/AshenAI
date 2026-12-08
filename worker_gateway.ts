@@ -342,13 +342,19 @@ export async function generatePKCEPair(): Promise<PKCEPair> {
 // ─── Token exchange ────────────────────────────────────────────────────
 
 /**
- * Exchange authorization code for tokens from OpenRouter.
- * POST https://openrouter.ai/api/v1/auth/keys (official endpoint)
+ * Exchange an authorization code for the user's own OpenRouter API key.
+ *
+ * Official PKCE flow (no client ID or secret required):
+ *   POST https://openrouter.ai/api/v1/auth/keys
+ *   body: { code, code_verifier, code_challenge_method: "S256" }
+ *   response: { key: "sk-or-...", user_id: "..." }
+ *
+ * https://openrouter.ai/docs/guides/overview/auth/oauth
  */
-async function exchangeCodeForTokens(
+export async function exchangeCodeForTokens(
   code: string,
   codeVerifier: string,
-): Promise<{ accessToken: string; refreshToken?: string; expiresIn: number }> {
+): Promise<{ apiKey: string; userId?: string }> {
   const response = await fetch("https://openrouter.ai/api/v1/auth/keys", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -368,9 +374,8 @@ async function exchangeCodeForTokens(
 
   const data = (await response.json()) as Record<string, unknown>;
   return {
-    accessToken: (data.access_token as string) || "",
-    refreshToken: data.refresh_token as string | undefined,
-    expiresIn: (data.expires_in as number) || 3600,
+    apiKey: typeof data.key === "string" ? data.key : "",
+    userId: typeof data.user_id === "string" ? data.user_id : undefined,
   };
 }
 
@@ -519,9 +524,14 @@ async function oauthStart(request: Request, env: any): Promise<Response> {
   });
 
   // Per official PKCE docs: https://openrouter.ai/docs/guides/overview/auth/oauth
-  // Authorization endpoint is https://openrouter.ai/auth.
+  // Authorization endpoint is https://openrouter.ai/auth; callback_url is
+  // required and OpenRouter needs no client ID or client secret.
+  const callbackUrl =
+    String(env.OPENROUTER_OAUTH_REDIRECT_URI || "").trim() ||
+    `${new URL(request.url).origin}/oauth/callback`;
   const authUrl = new URL("https://openrouter.ai/auth");
   authUrl.searchParams.set("response_type", "code");
+  authUrl.searchParams.set("callback_url", callbackUrl);
   authUrl.searchParams.set("code_challenge", codeChallenge);
   authUrl.searchParams.set("code_challenge_method", "S256");
   authUrl.searchParams.set("state", ticket);
@@ -588,9 +598,9 @@ async function oauthCallback(request: Request, env: any): Promise<Response> {
   session.used = true;
   await putSession(env, session);
 
-  let tokens: { accessToken: string; refreshToken?: string; expiresIn: number };
+  let apiKey: string;
   try {
-    tokens = await exchangeCodeForTokens(code, session.codeVerifier);
+    ({ apiKey } = await exchangeCodeForTokens(code, session.codeVerifier));
   } catch (err) {
     await deleteSession(env, state);
     return json(
@@ -599,9 +609,9 @@ async function oauthCallback(request: Request, env: any): Promise<Response> {
     );
   }
 
-  if (!tokens.accessToken) {
+  if (!apiKey) {
     await deleteSession(env, state);
-    return json({ error: "Token exchange returned no access token" }, 400);
+    return json({ error: "Token exchange returned no API key" }, 400);
   }
 
   let cryptoKey: CryptoKey;
@@ -611,14 +621,10 @@ async function oauthCallback(request: Request, env: any): Promise<Response> {
     return json({ error: (err as Error).message }, 500);
   }
 
-  const credentialData = JSON.stringify({
-    accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken ?? null,
-    expiresIn: tokens.expiresIn,
-    issuedAt: Date.now(),
-    userId: parsed.userId,
-    provider: "openrouter",
-  });
+  // OpenRouter PKCE returns the user's own API key directly (no refresh token
+  // or expiry). Store it as plaintext so /oauth/key returns it as `accessToken`
+  // to the bot, exactly like the Python gateway_oauth.py flow does.
+  const credentialData = apiKey;
 
   const { ciphertext, nonce } = await encryptCredential(
     credentialData,

@@ -23,9 +23,10 @@
 
 ```bash
 npx wrangler secret put OAUTH_SECRET       # 32-byte random value
-npx wrangler secret put OPENROUTER_OAUTH_CLIENT_ID   # from OpenRouter dashboard
-npx wrangler secret put OPENROUTER_OAUTH_CLIENT_SECRET  # from OpenRouter dashboard
 npx wrangler secret put OPENROUTER_OAUTH_REDIRECT_URI  # e.g., https://your-domain.com/callback
+# Optional/unused: OpenRouter PKCE needs no client ID or client secret.
+# npx wrangler secret put OPENROUTER_OAUTH_CLIENT_ID
+# npx wrangler secret put OPENROUTER_OAUTH_CLIENT_SECRET
 ```
 
 ### Optional Secrets
@@ -160,7 +161,7 @@ The bot's `commands.py` and `config.py` already reference these variables. No co
 | **4** | `GET /oauth/callback?code=XXXX&state=expired` (after 5 min TTL) | Returns `400` with `{error: "Invalid or expired state"}`                |
 | **5** | Replay same callback twice                                      | Second attempt returns `400` (single-use session consumed)              |
 | **6** | `GET /oauth/callback?code=invalid`                              | Returns `400` with token-exchange error                                 |
-| **7** | Gateway downtime                                                | Users fall back to `/setup` → OpenRouter → **Paste API key**         |
+| **7** | Gateway downtime                                                | Users fall back to `/setup` → OpenRouter → **Paste API key**            |
 | **8** | `GET /health`                                                   | Returns `{status: "ok", service: "ashenai-oauth-gateway"}`              |
 | **9** | Global free AI (no OAuth)                                       | Unaffected; `OPENROUTER_API_KEY` + `OPENROUTER_FREE_ONLY` unchanged     |
 

@@ -324,10 +324,7 @@ async def oauth_callback(request):
 
     stored_code_verifier = session["code_verifier"]
 
-    client_id = os.getenv("OPENROUTER_OAUTH_CLIENT_ID", "")
-    redirect_uri = os.getenv(
-        "OPENROUTER_OAUTH_REDIRECT_URI", "http://localhost:8080/callback"
-    )
+    # OpenRouter PKCE needs no client ID/secret or redirect_uri in this POST.
 
     # Import aiohttp inside the function to avoid import at module level if not needed
     import aiohttp

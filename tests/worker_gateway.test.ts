@@ -3,6 +3,7 @@ import {
   generateTicket,
   verifyTicket,
   generatePKCEPair,
+  exchangeCodeForTokens,
   constantTimeEqual,
 } from "../worker_gateway";
 
@@ -100,6 +101,47 @@ describe("PKCE (S256)", () => {
       ),
     );
     expect(codeChallenge).toBe(expected);
+  });
+});
+
+describe("OpenRouter PKCE token exchange", () => {
+  it("reads the user API key from the documented { key } response", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ key: "sk-or-test-key", user_id: "user_123" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    try {
+      const result = await exchangeCodeForTokens("auth-code", "verifier");
+      expect(result.apiKey).toBe("sk-or-test-key");
+      expect(result.userId).toBe("user_123");
+
+      const [endpoint, init] = fetchSpy.mock.calls[0];
+      expect(String(endpoint)).toBe("https://openrouter.ai/api/v1/auth/keys");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        code: "auth-code",
+        code_verifier: "verifier",
+        code_challenge_method: "S256",
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("rejects a failed exchange instead of returning an empty key", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("bad request", { status: 400 }));
+    try {
+      await expect(
+        exchangeCodeForTokens("bad-code", "verifier"),
+      ).rejects.toThrow("OpenRouter token exchange failed: 400");
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
 

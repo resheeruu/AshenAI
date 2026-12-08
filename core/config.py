@@ -38,6 +38,7 @@ OPENROUTER_FREE_ONLY = True
 # --- OpenRouter OAuth PKCE Configuration ---
 # For personal OpenRouter OAuth authentication (the /setup -> OpenRouter -> Connect with OAuth path)
 # These are derived from environment, never hardcoded
+# Optional/unused: OpenRouter PKCE needs no client ID or secret. Kept for compatibility.
 OPENROUTER_OAUTH_CLIENT_ID = os.getenv("OPENROUTER_OAUTH_CLIENT_ID", "")
 OPENROUTER_OAUTH_CLIENT_SECRET = os.getenv("OPENROUTER_OAUTH_CLIENT_SECRET", "")
 OPENROUTER_OAUTH_REDIRECT_URI = os.getenv(

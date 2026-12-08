@@ -43,8 +43,8 @@ self-consistent**, but is **not yet deploy-ready** for two independent reasons.
 | #   | Secret                           | Value source                          | Status                   |
 | --- | -------------------------------- | ------------------------------------- | ------------------------ |
 | 1   | `OAUTH_SECRET`                   | 32-byte random, base64                | ❌ Empty                 |
-| 2   | `OPENROUTER_OAUTH_CLIENT_ID`     | OpenRouter dashboard                  | ❌ Empty                 |
-| 3   | `OPENROUTER_OAUTH_CLIENT_SECRET` | OpenRouter dashboard                  | ❌ Empty                 |
+| 2   | `OPENROUTER_OAUTH_CLIENT_ID`     | Not required (PKCE)                   | ✅ Optional — unused     |
+| 3   | `OPENROUTER_OAUTH_CLIENT_SECRET` | Not required (PKCE)                   | ✅ Optional — unused     |
 | 4   | `OPENROUTER_OAUTH_REDIRECT_URI`  | Public callback URL                   | ❌ Empty                 |
 | 5   | `OPENROUTER_OAUTH_GATEWAY_URL`   | Set **after** first deploy            | ⚠️ Deferred              |
 | 6   | `MASTER_KEY_B64`                 | 32-byte base64 (bot) / Worker AES key | ⚠️ Not yet in Worker env |
@@ -52,7 +52,7 @@ self-consistent**, but is **not yet deploy-ready** for two independent reasons.
 ## 5. Sign-off checklist
 
 - [ ] Owner confirms `OAUTH_SECRET` value is a fresh 32-byte random base64 secret.
-- [ ] Owner confirms OpenRouter OAuth app has `client_id` / `client_secret`.
+- [x] No client ID/secret needed: OpenRouter's official flow is PKCE (`/auth` + `/api/v1/auth/keys`).
 - [ ] Owner confirms callback URL allow-listing in OpenRouter dashboard.
 - [ ] Owner approves `npx wrangler deploy` (creates `ashenai-oauth-gateway` worker + D1).
 - [ ] Owner approves applying `migrations/20261207_oauth_credentials.sql` to D1.
