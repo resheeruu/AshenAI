@@ -2,11 +2,8 @@
 
 name = "ashenai-oauth-gateway"
 main = "worker_gateway.ts"
+compatibility_date = "2026-12-03"
 compatibility_flags = ["nodejs", "es2020"]
-
-[[kv_namespaces]]
-binding = "KV_NAMESPACE"
-vanity = "oauth-sessions"
 
 [[d1_databases]]
 binding = "DB_D1"
