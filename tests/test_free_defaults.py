@@ -381,6 +381,43 @@ class SetupModelListTests(unittest.TestCase):
         self.assertEqual(emoji.id, 987654321)
         self.assertEqual(emoji.name, "openai")
 
+    def test_setup_command_defers_before_recording_event(self):
+        from bot.commands import AshenCog
+
+        defer = AsyncMock()
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(defer=defer),
+            followup=SimpleNamespace(send=send),
+        )
+        cog = object.__new__(AshenCog)
+        cog.bot = object()
+        with patch("bot.commands.insights.record_event", AsyncMock()) as record_event:
+            asyncio.run(AshenCog.setup_cmd.callback(cog, interaction))
+
+        defer.assert_awaited_once()
+        record_event.assert_awaited_once()
+        self.assertIn("Pick your provider", send.await_args.args[0])
+
+    def test_openrouter_picker_defers_before_db_lookup(self):
+        from bot.commands import ProviderPicker
+
+        defer = AsyncMock()
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(defer=defer, send_message=AsyncMock()),
+            followup=SimpleNamespace(send=send),
+        )
+        picker = ProviderPicker(None)
+        picker.select._values = ["openrouter"]
+        with patch("bot.commands.db.fetchone", AsyncMock(return_value={"1": 1})):
+            asyncio.run(picker.on_select(interaction))
+
+        defer.assert_awaited_once()
+        self.assertIn("openrouter", send.await_args.args[0].lower())
+
 
 class CrossProviderFallbackTests(unittest.TestCase):
     def test_openrouter_exhaustion_is_not_a_cross_provider_fallback(self):

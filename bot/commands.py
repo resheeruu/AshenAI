@@ -241,11 +241,12 @@ class ProviderPicker(discord.ui.View):
             # OpenRouter can be connected with a pasted API key or through the
             # OAuth gateway, so ask which one rather than opening the key modal.
             # OAuth state lives in `meta` and decides whether Disconnect shows.
+            await interaction.response.defer(ephemeral=True)
             row = await db.fetchone(
                 "SELECT 1 FROM meta WHERE key=?",
                 (f"openrouter_oauth:{interaction.user.id}",),
             )
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "How do you want to connect **openrouter**?",
                 view=OpenRouterPicker(self.bot, connected=bool(row)),
                 ephemeral=True,
@@ -591,8 +592,12 @@ class AshenCog(commands.Cog):
         name="setup", description="Choose a provider, add your API key and pick a model"
     )
     async def setup_cmd(self, interaction: discord.Interaction):
-        await insights.record_event(interaction.user.id, "setup_started")
-        await interaction.response.send_message(
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await insights.record_event(interaction.user.id, "setup_started")
+        except Exception as exc:  # noqa: BLE001 - analytics must not block setup
+            log.warning("setup event record failed: %s", type(exc).__name__)
+        await interaction.followup.send(
             "Pick your provider. Your key is typed in a private window, tested, then stored encrypted.",
             view=ProviderPicker(self.bot),
             ephemeral=True,
