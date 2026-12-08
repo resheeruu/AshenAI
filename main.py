@@ -15,6 +15,19 @@ from discord.ext import commands
 # This only uses standard library (importlib.metadata, subprocess, sys).
 # ------------------------------------------------------------
 
+# These requirements are only needed by specific features and are imported
+# lazily at the point of use. Failing to install one must not stop the bot from
+# starting: the affected feature raises a clear error if it is actually used.
+# cryptography, for example, has no prebuilt wheel on some platforms and needs
+# a Rust toolchain to build from source.
+DEFERRED_REQUIREMENTS = {
+    "cryptography": (
+        "encrypted credential storage (AES-256-GCM). Install a prebuilt wheel "
+        "with `python -m pip install --only-binary=:all: 'cryptography>=42'`, "
+        "or install Rust to build it from source"
+    ),
+}
+
 
 def _extract_package_name(requirement: str) -> str:
     """Extract the bare package name from a requirements.txt line."""
@@ -45,10 +58,18 @@ def _try_import(mod_name: str) -> bool:
 
 
 def _install_with_requirement(req_line: str) -> bool:
-    """Install a package using the original requirements.txt line."""
+    """Install a requirement, preferring prebuilt wheels over source builds."""
     try:
         subprocess.check_call(
-            [sys.executable, "-m", "pip", "install", "--quiet", req_line],
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--quiet",
+                "--prefer-binary",
+                req_line,
+            ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -58,6 +79,17 @@ def _install_with_requirement(req_line: str) -> bool:
             "Failed to install requirement %s: %s", req_line, e
         )
         return False
+
+
+def _warn_deferred(req_line: str, pkg_name: str, problem: str) -> None:
+    """Report a missing deferred requirement without blocking startup."""
+    logging.getLogger("ashen.startup").warning(
+        "Optional requirement '%s' is unavailable (%s): %s. "
+        "Startup continues; affected features report this error when used.",
+        req_line,
+        problem,
+        DEFERRED_REQUIREMENTS[pkg_name],
+    )
 
 
 def check_dependencies() -> bool:
@@ -90,6 +122,9 @@ def check_dependencies() -> bool:
             # Special case: discord.py package imports as 'discord'
             if pkg_name == "discord.py" and _try_import("discord"):
                 continue  # import discord works despite package name mismatch
+            if pkg_name in DEFERRED_REQUIREMENTS:
+                _warn_deferred(req, pkg_name, "install failed")
+                continue
             logging.getLogger("ashen.startup").error(
                 "Dependency missing and could not be installed: %s", req
             )
@@ -100,6 +135,9 @@ def check_dependencies() -> bool:
             # Special case: discord.py package imports as 'discord'
             if pkg_name == "discord.py" and _try_import("discord"):
                 continue  # import discord works despite package name mismatch
+            if pkg_name in DEFERRED_REQUIREMENTS:
+                _warn_deferred(req, pkg_name, "installed but not importable")
+                continue
             logging.getLogger("ashen.startup").error(
                 "Dependency installed but not importable: %s", req
             )
@@ -202,18 +240,19 @@ class AshenBot(commands.Bot):
             "Online as %s (gateway: %s)", self.user, config.BIFROST_URL or "direct mode"
         )
 
-    
     # Rich Presence setup
     # Set bot's Discord activity/status
     # This shows the bot's current mode in Discord user clients
+
+
 async def close(self):
-        for task in (self.maint_task, self.qotd_task):
-            if task:
-                task.cancel()
-        if self.http_session:
-            await self.http_session.close()
-        db.close()
-        await super().close()
+    for task in (self.maint_task, self.qotd_task):
+        if task:
+            task.cancel()
+    if self.http_session:
+        await self.http_session.close()
+    db.close()
+    await super().close()
 
 
 async def qotd_loop(bot):

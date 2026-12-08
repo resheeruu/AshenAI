@@ -22,8 +22,6 @@ import base64
 import os
 import urllib.parse
 import asyncio
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
 from core import config as _cfg
 from core import db as _db_mod
 
@@ -124,7 +122,13 @@ def _verify_ticket(
         if len(parts) != 5:
             return None
 
-        ticket_id, ticket_user_id_str, ticket_issued_at_str, ticket_expiration_str, ticket_sig = parts
+        (
+            ticket_id,
+            ticket_user_id_str,
+            ticket_issued_at_str,
+            ticket_expiration_str,
+            ticket_sig,
+        ) = parts
         ticket_user_id = int(ticket_user_id_str)
         ticket_issued_at = int(ticket_issued_at_str)
         ticket_expiration = int(ticket_expiration_str)
@@ -151,9 +155,13 @@ def _verify_ticket(
         # The ticket format is: ticket_id:user_id:issued_at:expiration:signature
         # The signature was computed over: ticket_id:user_id:issued_at:expiration
         payload = f"{ticket_id}:{ticket_user_id_str}:{ticket_issued_at_str}:{ticket_expiration_str}"
-        expected_sig = base64.urlsafe_b64encode(
-            hashlib.sha256(oauth_secret + payload.encode()).digest()
-        ).rstrip(b"=").decode("ascii")
+        expected_sig = (
+            base64.urlsafe_b64encode(
+                hashlib.sha256(oauth_secret + payload.encode()).digest()
+            )
+            .rstrip(b"=")
+            .decode("ascii")
+        )
 
         # Compare the embedded signature against the expected HMAC.
         # If they differ, the ticket was modified (any field changed without
@@ -171,6 +179,7 @@ def _verify_ticket(
     except (ValueError, IndexError, TypeError):
         return None  # Malformed ticket
 
+
 def constant_time_compare(a: str, b: str) -> bool:
     """Constant-time comparison to prevent timing attacks."""
     if len(a) != len(b):
@@ -181,6 +190,19 @@ def constant_time_compare(a: str, b: str) -> bool:
     return result == 0
 
 
+def _get_aesgcm(master_key: bytes):
+    """Load AESGCM only when a credential is actually encrypted/decrypted."""
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError as exc:
+        raise RuntimeError(
+            "cryptography>=42 is required for OAuth credential storage. "
+            "Install a prebuilt wheel with: "
+            "python -m pip install --only-binary=:all: 'cryptography>=42'"
+        ) from exc
+    return AESGCM(master_key)
+
+
 def _encrypt_credential(plaintext: str, user_id: int, provider: str) -> tuple:
     """Encrypt credential using AES-256-GCM with user+provider binding."""
     try:
@@ -189,7 +211,9 @@ def _encrypt_credential(plaintext: str, user_id: int, provider: str) -> tuple:
         raise RuntimeError("MASTER_KEY not configured")
 
     nonce = os.urandom(12)
-    ct = AESGCM(master_key).encrypt(nonce, plaintext.encode(), _aad(user_id, provider))
+    ct = _get_aesgcm(master_key).encrypt(
+        nonce, plaintext.encode(), _aad(user_id, provider)
+    )
     return ct, nonce
 
 
@@ -202,7 +226,7 @@ def _decrypt_credential(
     except Exception:
         return None
 
-    pt = AESGCM(master_key).decrypt(nonce, ciphertext, _aad(user_id, provider))
+    pt = _get_aesgcm(master_key).decrypt(nonce, ciphertext, _aad(user_id, provider))
     return pt.decode()
 
 
@@ -277,7 +301,11 @@ async def oauth_callback(request):
     if not session:
         return web.Response(
             status=400,
-            text=json.dumps({"error": "Invalid or expired state, or single-use code already consumed"}),
+            text=json.dumps(
+                {
+                    "error": "Invalid or expired state, or single-use code already consumed"
+                }
+            ),
             content_type="application/json",
         )
 
