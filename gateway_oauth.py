@@ -22,6 +22,9 @@ import base64
 import os
 import urllib.parse
 import asyncio
+
+from aiohttp import web
+
 from core import config as _cfg
 from core import db as _db_mod
 
@@ -326,7 +329,7 @@ async def oauth_callback(request):
 
     # OpenRouter PKCE needs no client ID/secret or redirect_uri in this POST.
 
-    # Import aiohttp inside the function to avoid import at module level if not needed
+    # aiohttp.ClientSession is only needed for the outbound token exchange.
     import aiohttp
 
     token_url = "https://openrouter.ai/api/v1/auth/keys"
