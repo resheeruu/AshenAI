@@ -463,6 +463,127 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+// ─── Browser-facing callback pages ────────────────────────────────────
+
+/**
+ * OpenRouter reads the callback URL's <title> to pre-fill the Key label field,
+ * so this must stay exactly "AshenAI · OpenRouter" on success and error pages.
+ */
+export const CALLBACK_TITLE = "AshenAI · OpenRouter";
+
+export function escapeHtml(value: unknown): string {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const CALLBACK_STYLE = `
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;
+background:radial-gradient(circle at 50% 0%,#2a1f3d 0%,#15121b 55%,#100e14 100%);
+color:#e8e3f2;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.card{width:100%;max-width:460px;padding:32px 28px;border-radius:18px;
+background:#1b1723;border:1px solid #382b52;box-shadow:0 20px 60px #0008;text-align:center}
+.mark{font-size:30px;margin-bottom:10px}
+h1{margin:0 0 12px;font-size:24px;letter-spacing:.2px;color:#c9b6ff}
+p{margin:0 0 12px;line-height:1.55;font-size:15px;color:#cfc8dd}
+.hint{color:#9d92b3;font-size:14px}
+.detail{margin:18px 0;padding:12px;border-radius:10px;background:#221b2e;
+border:1px solid #4a3566;color:#f0b8c8;font-size:13px;word-break:break-word}
+code{color:#d8c7ff;background:#2a2138;padding:2px 6px;border-radius:5px}
+`;
+
+export function renderCallbackPage(
+  kind: "success" | "error",
+  reason = "",
+): string {
+  const body =
+    kind === "success"
+      ? `<div class="mark">🔗</div>
+<h1>Connected to AshenAI</h1>
+<p>Your OpenRouter key is saved and encrypted. You can close this tab and return to Discord.</p>
+<p class="hint">Run <code>/setup</code> again to see the disconnect option.</p>`
+      : `<div class="mark">🕯️</div>
+<h1>Couldn't connect OpenRouter</h1>
+<p>${escapeHtml(reason) || "Something went wrong during authorization."}</p>
+<p class="hint">Return to Discord and run <code>/setup</code> → OpenRouter → Connect with OAuth to try again.</p>`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${CALLBACK_TITLE}</title>
+<style>${CALLBACK_STYLE}</style>
+</head>
+<body><main class="card">${body}</main></body>
+</html>`;
+}
+
+export function callbackHtmlResponse(
+  kind: "success" | "error",
+  reason = "",
+  status = 200,
+): Response {
+  return new Response(renderCallbackPage(kind, reason), {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+// ─── Callback idempotency (mobile browsers double-load the callback) ──
+
+const CALLBACK_MARKER_PREFIX = "consumed:";
+const CALLBACK_MARKER_TTL = 60; // seconds
+
+export async function callbackMarkerKey(state: string): Promise<string> {
+  const digest = await sha256Bytes(new TextEncoder().encode(state));
+  return `${CALLBACK_MARKER_PREFIX}${bytesToBase64Url(digest)}`;
+}
+
+export async function wasCallbackSeen(
+  env: any,
+  state: string,
+): Promise<boolean> {
+  try {
+    return (await env.KV_NAMESPACE.get(await callbackMarkerKey(state))) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export async function markCallbackSeen(env: any, state: string): Promise<void> {
+  try {
+    await env.KV_NAMESPACE.put(await callbackMarkerKey(state), "1", {
+      expirationTtl: CALLBACK_MARKER_TTL,
+    });
+  } catch {
+    // Best effort: KV is an optimization; D1 has the authoritative record.
+  }
+}
+
+async function hasRecentCredential(env: any, userId: number): Promise<boolean> {
+  try {
+    const row = await env.DB_D1.prepare(
+      "SELECT created_at FROM user_keys WHERE user_id=? AND provider='openrouter'",
+    )
+      .bind(userId)
+      .first();
+    if (!row) return false;
+    const age = Date.now() / 1000 - Number(row.created_at || 0);
+    return Number.isFinite(age) && age >= 0 && age <= CALLBACK_MARKER_TTL;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * GET /oauth/start?userId=<discord id>
  *
@@ -558,45 +679,74 @@ async function oauthStart(request: Request, env: any): Promise<Response> {
  * KV, exchanges the code, encrypts the credential and stores it in D1.
  * Never reports success without persisting.
  */
-async function oauthCallback(request: Request, env: any): Promise<Response> {
+async function oauthCallback(
+  request: Request,
+  env: any,
+  html: boolean,
+): Promise<Response> {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
 
+  const fail = (reason: string, status = 400): Response =>
+    html
+      ? callbackHtmlResponse("error", reason, status)
+      : json({ error: reason }, status);
+  const success = (userId: number): Response =>
+    html
+      ? callbackHtmlResponse("success")
+      : json({
+          status: "success",
+          userId,
+          message:
+            "OAuth authorization completed. Credentials encrypted and stored.",
+        });
+
   if (!code || !state) {
-    return json({ error: "Missing code or state parameter" }, 400);
+    return fail("Missing code or state parameter", 400);
+  }
+
+  // Mobile browsers often re-GET the callback immediately after the first
+  // load consumed the single-use ticket. Show the same success page during
+  // a short grace window instead of a confusing "already consumed" error.
+  if (html && (await wasCallbackSeen(env, state))) {
+    return success(0);
   }
 
   let secretBytes: Uint8Array;
   try {
     secretBytes = decodeOAuthSecret(env.OAUTH_SECRET);
   } catch (err) {
-    return json({ error: (err as Error).message }, 500);
+    return fail((err as Error).message, 500);
   }
 
   const parsed = await verifyTicket(state, secretBytes);
   if (!parsed) {
-    return json({ error: "Invalid or expired state" }, 400);
+    return fail("Invalid or expired state", 400);
   }
 
   // Single-use: exactly one concurrent callback may win this UPDATE.
   const consumed = await consumeTicket(env.DB_D1, state);
   if (!consumed) {
-    return json(
-      {
-        error: "Invalid or expired state, or single-use code already consumed",
-      },
+    // KV is eventually consistent; D1's stored key is the authoritative
+    // fallback for a duplicate load that arrives before the marker spreads.
+    if (html && (await hasRecentCredential(env, parsed.userId))) {
+      await markCallbackSeen(env, state);
+      return success(parsed.userId);
+    }
+    return fail(
+      "Invalid or expired state, or single-use code already consumed",
       400,
     );
   }
 
   const session = await getSession(env, state);
   if (!session || session.used || session.userId !== parsed.userId) {
-    return json({ error: "Invalid or expired state" }, 400);
+    return fail("Invalid or expired state", 400);
   }
   if (Date.now() > session.expiresAt) {
     await deleteSession(env, state);
-    return json({ error: "Invalid or expired state" }, 400);
+    return fail("Invalid or expired state", 400);
   }
 
   // Mark used before the network call so a crash mid-exchange cannot reuse it.
@@ -608,22 +758,19 @@ async function oauthCallback(request: Request, env: any): Promise<Response> {
     ({ apiKey } = await exchangeCodeForTokens(code, session.codeVerifier));
   } catch (err) {
     await deleteSession(env, state);
-    return json(
-      { error: `Token exchange failed: ${(err as Error).message}` },
-      400,
-    );
+    return fail(`Token exchange failed: ${(err as Error).message}`, 400);
   }
 
   if (!apiKey) {
     await deleteSession(env, state);
-    return json({ error: "Token exchange returned no API key" }, 400);
+    return fail("Token exchange returned no API key", 400);
   }
 
   let cryptoKey: CryptoKey;
   try {
     cryptoKey = await deriveAesKey(env.MASTER_KEY_B64);
   } catch (err) {
-    return json({ error: (err as Error).message }, 500);
+    return fail((err as Error).message, 500);
   }
 
   // OpenRouter PKCE returns the user's own API key directly (no refresh token
@@ -656,19 +803,12 @@ async function oauthCallback(request: Request, env: any): Promise<Response> {
       .run();
   } catch (err) {
     // Persist failed — do not claim success.
-    return json(
-      { error: `Storing credentials failed: ${(err as Error).message}` },
-      500,
-    );
+    return fail(`Storing credentials failed: ${(err as Error).message}`, 500);
   }
 
+  await markCallbackSeen(env, state);
   await deleteSession(env, state);
-
-  return json({
-    status: "success",
-    userId: parsed.userId,
-    message: "OAuth authorization completed. Credentials encrypted and stored.",
-  });
+  return success(parsed.userId);
 }
 
 /**
@@ -736,8 +876,14 @@ export default {
         return oauthStart(request, env);
       }
 
-      if (path === "/oauth/callback" || path === "/oauth/webhook") {
-        return oauthCallback(request, env);
+      // The browser-facing callback gets a branded HTML page; the legacy
+      // webhook alias keeps the JSON API contract for programmatic callers.
+      if (path === "/oauth/callback") {
+        return oauthCallback(request, env, true);
+      }
+
+      if (path === "/oauth/webhook") {
+        return oauthCallback(request, env, false);
       }
 
       if (path === "/oauth/key") {

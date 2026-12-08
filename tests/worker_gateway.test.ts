@@ -4,6 +4,12 @@ import {
   verifyTicket,
   generatePKCEPair,
   exchangeCodeForTokens,
+  renderCallbackPage,
+  callbackHtmlResponse,
+  CALLBACK_TITLE,
+  callbackMarkerKey,
+  wasCallbackSeen,
+  markCallbackSeen,
   constantTimeEqual,
 } from "../worker_gateway";
 
@@ -142,6 +148,66 @@ describe("OpenRouter PKCE token exchange", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+});
+
+describe("OAuth callback HTML page", () => {
+  it("uses the title OpenRouter reads for the Key label and success copy", () => {
+    const html = renderCallbackPage("success");
+    expect(html).toContain(`<title>${CALLBACK_TITLE}</title>`);
+    expect(html).toContain("<title>AshenAI · OpenRouter</title>");
+    expect(html).toContain("Connected to AshenAI");
+    expect(html).toContain("close this tab");
+    expect(html).toContain("Discord");
+  });
+
+  it("serves the page as UTF-8 HTML with caching disabled", () => {
+    const res = callbackHtmlResponse("success");
+    expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(res.status).toBe(200);
+  });
+
+  it("renders a specific escaped reason and a re-run /setup prompt", () => {
+    const reason = '<script>alert("x")</script> bad state';
+    const html = renderCallbackPage("error", reason);
+    expect(html).toContain("<title>AshenAI · OpenRouter</title>");
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).not.toContain("<script>alert");
+    expect(html).toContain("bad state");
+    expect(html).toContain("/setup");
+  });
+});
+
+describe("callback duplicate-load idempotency", () => {
+  it("derives a stable hashed KV key that hides the raw state", async () => {
+    const a = await callbackMarkerKey("ticket-state");
+    expect(a).toBe(await callbackMarkerKey("ticket-state"));
+    expect(a).not.toBe(await callbackMarkerKey("other-state"));
+    expect(a.startsWith("consumed:")).toBe(true);
+    expect(a).not.toContain("ticket-state");
+    expect(a.length).toBeGreaterThan(20);
+  });
+
+  it("remembers a consumed callback for a 60-second window", async () => {
+    const store = new Map<string, { value: string; ttl: number }>();
+    const env = {
+      KV_NAMESPACE: {
+        get: async (key: string) => store.get(key)?.value ?? null,
+        put: async (
+          key: string,
+          value: string,
+          opts: { expirationTtl: number },
+        ) => {
+          store.set(key, { value, ttl: opts.expirationTtl });
+        },
+      },
+    };
+    expect(await wasCallbackSeen(env, "state-1")).toBe(false);
+    await markCallbackSeen(env, "state-1");
+    expect(await wasCallbackSeen(env, "state-1")).toBe(true);
+    expect(store.get(await callbackMarkerKey("state-1"))?.ttl).toBe(60);
+    expect(await wasCallbackSeen(env, "state-2")).toBe(false);
   });
 });
 
