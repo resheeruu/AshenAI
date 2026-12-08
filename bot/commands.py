@@ -524,7 +524,7 @@ class AshenCog(commands.Cog):
                 return
             headers = {"Authorization": f"Bot {token}"}
             base = f"https://discord.com/api/v10/applications/{app_id}/emojis"
-            ids: dict[str, str] = {}
+            ids: dict[str, str] = dict(_load_runtime_provider_emojis())
             async with session.get(base, headers=headers) as resp:
                 if resp.status == 200:
                     for emoji in await resp.json():
