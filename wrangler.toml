@@ -4,6 +4,10 @@ name = "ashenai-oauth-gateway"
 main = "worker_gateway.ts"
 compatibility_date = "2026-12-03"
 
+[[kv_namespaces]]
+binding = "KV_NAMESPACE"
+id = "5d7bbf5c5f6d4a33b41f841fb5919af3"
+
 [[d1_databases]]
 binding = "DB_D1"
 database_name = "ashenai-oauth-credentials"
