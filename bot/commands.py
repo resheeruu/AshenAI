@@ -428,11 +428,28 @@ class AshenCog(commands.Cog):
         has_key = await db.fetchone(
             "SELECT 1 FROM user_keys WHERE user_id=? AND provider=?", (uid, name.value)
         )
-        extra = (
-            "Now set a model with `/model`."
-            if has_key
-            else "You have no key for it yet: run `/setup`."
-        )
+        if has_key:
+            extra = "Now set a model with `/model`."
+        elif name.value == "openrouter":
+            # OAuth credentials live in the gateway, not in local user_keys.
+            try:
+                oauth_key = await chat.load_oauth_key(uid)
+            except chat.UserError as exc:
+                extra = f"OAuth gateway check failed: {exc}"
+            else:
+                if oauth_key:
+                    await db.execute(
+                        "UPDATE users SET model='openrouter/free' WHERE user_id=?",
+                        (uid,),
+                    )
+                    extra = (
+                        "Your connected OAuth key is ready. "
+                        "Model set to **openrouter/free**."
+                    )
+                else:
+                    extra = "You have no key for it yet: run `/setup`."
+        else:
+            extra = "You have no key for it yet: run `/setup`."
         await interaction.response.send_message(
             f"Provider set to **{name.value}**. {extra}", ephemeral=True
         )

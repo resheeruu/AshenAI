@@ -2,9 +2,11 @@
 
 import asyncio
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from bot import chat
+from bot.commands import AshenCog
 
 
 class OAuthAutoSetupTests(unittest.TestCase):
@@ -75,3 +77,58 @@ class OAuthAutoSetupTests(unittest.TestCase):
                 for _, params in (c.args for c in execute.await_args_list)
             )
         )
+
+
+class ProviderCommandOAuthTests(unittest.TestCase):
+    def _interaction(self):
+        send = AsyncMock()
+        return SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(send_message=send),
+        ), send
+
+    def test_provider_recognizes_connected_oauth_key_and_sets_free_model(self):
+        interaction, send = self._interaction()
+        cog = object.__new__(AshenCog)
+        cog.bot = object()
+        choice = SimpleNamespace(value="openrouter")
+
+        with (
+            patch("bot.commands.db.execute", AsyncMock()) as execute,
+            patch("bot.commands.db.fetchone", AsyncMock(return_value=None)),
+            patch.object(
+                chat, "load_oauth_key", AsyncMock(return_value="sk-or-oauth-key")
+            ),
+        ):
+            asyncio.run(AshenCog.provider_cmd.callback(cog, interaction, choice))
+
+        message = send.await_args.args[0]
+        self.assertIn("OAuth key is ready", message)
+        self.assertNotIn("You have no key", message)
+        self.assertIn("openrouter/free", message)
+        self.assertTrue(
+            any(
+                "model='openrouter/free'" in str(sql)
+                for sql, _ in (c.args for c in execute.await_args_list)
+            )
+        )
+
+    def test_provider_shows_gateway_error_when_oauth_lookup_fails(self):
+        interaction, send = self._interaction()
+        cog = object.__new__(AshenCog)
+        choice = SimpleNamespace(value="openrouter")
+
+        with (
+            patch("bot.commands.db.execute", AsyncMock()),
+            patch("bot.commands.db.fetchone", AsyncMock(return_value=None)),
+            patch.object(
+                chat,
+                "load_oauth_key",
+                AsyncMock(side_effect=chat.UserError("gateway unavailable")),
+            ),
+        ):
+            asyncio.run(AshenCog.provider_cmd.callback(cog, interaction, choice))
+
+        message = send.await_args.args[0]
+        self.assertIn("gateway unavailable", message)
+        self.assertNotIn("You have no key", message)
