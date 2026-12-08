@@ -14,9 +14,8 @@ database_name = "ashenai-oauth-credentials"
 database_id = "c175b63e-cfe3-47ac-8a59-a57d65f3f525"
 
 [vars]
-# Optional and unused: OpenRouter's PKCE OAuth flow requires no client ID/secret.
-OPENROUTER_OAUTH_CLIENT_ID = ""
-OPENROUTER_OAUTH_CLIENT_SECRET = ""
+# OpenRouter PKCE needs no client ID/secret: those names are intentionally
+# absent here so a deploy cannot overwrite dashboard secrets with empty vars.
 OPENROUTER_OAUTH_REDIRECT_URI = ""
 OPENROUTER_OAUTH_SCOPE = "read write"
 
