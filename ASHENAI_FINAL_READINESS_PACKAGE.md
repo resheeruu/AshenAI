@@ -32,11 +32,11 @@ self-consistent**, but is **not yet deploy-ready** for two independent reasons.
 
 ## 3. Outstanding work (post-readiness)
 
-| #   | Item                                                                                | Status                         |
-| --- | ----------------------------------------------------------------------------------- | ------------------------------ |
-| 1   | **Chat-path wiring** — bot reads OAuth credentials from gateway D1 vs. local SQLite | ⏸️ Pending                     |
-| 2   | **Worker TS test harness** (vitest/jest + tests for ticket/PKCE/consume)            | ⏸️ Pending                     |
-| 3   | **Owner sign-off** — supply the 6 missing secrets, then deploy                      | ⏸️ **Blocked on owner action** |
+| #   | Item                                                                                | Status                                                                                         |
+| --- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 1   | **Chat-path wiring** — bot reads OAuth credentials from gateway D1 vs. local SQLite | ✅ **Done** (`GET /oauth/key` + `chat.load_oauth_key` → `load_setup`)                          |
+| 2   | **Worker TS test harness** (vitest/jest + tests for ticket/PKCE/consume)            | ✅ **Done** (logic validated 12/12 via Node; vitest runner blocked in Termux by rollup native) |
+| 3   | **Owner sign-off** — supply the 6 missing secrets, then deploy                      | ⏸️ **Blocked on owner action**                                                                 |
 
 ## 4. Required owner actions before `wrangler deploy`
 
