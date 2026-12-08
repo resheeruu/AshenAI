@@ -13,7 +13,7 @@ import logging
 import aiohttp
 
 from . import config
-from . import db
+from . import db, models
 from .sse import AnthropicParser, parse_openai_line
 
 log = logging.getLogger("ashen.gateway")
@@ -152,16 +152,20 @@ async def stream_chat(
     messages: list,
 ):
     """Async generator of ("delta", text) and ("usage", (in, out)) events."""
-    # Free-only mode check
+    # Free-only mode: never send a paid OpenRouter model. Auto-switch to the
+    # free route instead of failing, so OAuth/global users stay on free models.
     if (
         config.OPENROUTER_FREE_ONLY
         and provider == "openrouter"
-        and model != "openrouter/free"
+        and not models.is_free_model(provider, model)
     ):
-        raise GatewayError(
-            "Free-only mode: requested model is not a free model. "
-            "Use /provider /model to configure a different provider, or disable FREE_ONLY mode."
+        free_model = models.default_free_model(provider) or "openrouter/free"
+        log.warning(
+            "provider=openrouter model=%s is not free; switching to %s",
+            model,
+            free_model,
         )
+        model = free_model
     timeout = aiohttp.ClientTimeout(
         total=None, sock_connect=15, sock_read=config.REQUEST_TIMEOUT
     )
@@ -173,31 +177,45 @@ async def stream_chat(
                 yield ev
             return
 
-        url, body_model, headers = _openai_target(provider, model, api_key)
-        for include_usage in (True, False):
-            payload = {"model": body_model, "messages": messages, "stream": True}
-            if include_usage:
-                payload["stream_options"] = {"include_usage": True}
-            async with session.post(
-                url, json=payload, headers=headers, timeout=timeout
-            ) as resp:
-                if resp.status == 400 and include_usage:
-                    continue  # some endpoints reject stream_options: retry once without it
-                if resp.status != 200:
-                    body = _redact((await resp.text())[:300], api_key)
-                    log.warning(
-                        "provider=%s status=%s body=%s", provider, resp.status, body
-                    )
-                    raise GatewayError(_explain(resp.status, provider), resp.status)
-                async for line in _lines(resp):
-                    for kind, val in parse_openai_line(line):
-                        if kind == "error":
-                            raise GatewayError(
-                                "The provider reported an error while answering."
-                            )
-                        if kind in ("delta", "usage"):
-                            yield kind, val
-                return
+        # Try the selected model first, then the provider's free models when
+        # the selected one is out of quota / overloaded. Retrying is only done
+        # for a non-200 response before any streamed output has been yielded.
+        candidates = models.free_candidates(provider, model)
+        last_status: int | None = None
+        for candidate in candidates:
+            url, body_model, headers = _openai_target(provider, candidate, api_key)
+            for include_usage in (True, False):
+                payload = {"model": body_model, "messages": messages, "stream": True}
+                if include_usage:
+                    payload["stream_options"] = {"include_usage": True}
+                async with session.post(
+                    url, json=payload, headers=headers, timeout=timeout
+                ) as resp:
+                    if resp.status == 400 and include_usage:
+                        continue  # some endpoints reject stream_options: retry once without it
+                    if resp.status != 200:
+                        body = _redact((await resp.text())[:300], api_key)
+                        log.warning(
+                            "provider=%s model=%s status=%s body=%s",
+                            provider,
+                            candidate,
+                            resp.status,
+                            body,
+                        )
+                        last_status = resp.status
+                        if resp.status in (402, 429, 503):
+                            break  # try the next free candidate
+                        raise GatewayError(_explain(resp.status, provider), resp.status)
+                    async for line in _lines(resp):
+                        for kind, val in parse_openai_line(line):
+                            if kind == "error":
+                                raise GatewayError(
+                                    "The provider reported an error while answering."
+                                )
+                            if kind in ("delta", "usage"):
+                                yield kind, val
+                    return
+        raise GatewayError(_explain(last_status or 503, provider), last_status or 503)
     except asyncio.TimeoutError:
         log.warning("provider=%s model=%s request timed out", provider, model)
         raise GatewayError("The provider took too long to answer. Try again.")
@@ -268,9 +286,9 @@ async def _get_user_provider_async(user_id: int):
         "SELECT provider, model FROM users WHERE user_id=?",
         (user_id,),
     )
-    if row and row["provider"] and row["model"]:
-        return row["provider"], row["model"]
-    return None, None
+    if not row:
+        return None, None
+    return row["provider"], row["model"]
 
 
 async def resolve_provider(user_id: int, guild_id: int | None = None):
@@ -278,21 +296,33 @@ async def resolve_provider(user_id: int, guild_id: int | None = None):
     Resolve which AI provider/model to use.
 
     Priority:
-    1. If user has valid personal provider configuration → use personal
-    2. If user has never configured personal provider → use global OpenRouter free
-    3. If neither configured → return (None, None)
+    1. The user's explicitly selected provider + model.
+    2. The user's selected provider with its default free model.
+    3. The global OpenRouter free route.
 
-    Important: A configured user's failed/invalid personal key must NOT
+    Important: a configured user's failed/invalid personal key must NOT
     silently fall back to the global key. Personal provider selection must
     continue working. All AI features must use this resolver.
     """
     personal_provider, personal_model = await _get_user_provider_async(user_id)
 
     if personal_provider and personal_model:
-        # User has personal config - use it
+        if (
+            personal_provider == "openrouter"
+            and config.OPENROUTER_FREE_ONLY
+            and not models.is_free_model(personal_provider, personal_model)
+        ):
+            return personal_provider, (
+                models.default_free_model(personal_provider) or "openrouter/free"
+            )
         return personal_provider, personal_model
 
-    # No personal config - use global OpenRouter free
+    if personal_provider:
+        free_model = models.default_free_model(personal_provider)
+        if free_model:
+            return personal_provider, free_model
+
+    # No usable personal provider/model: use the global free route.
     from . import config as cfg
 
     return cfg.OPENROUTER_DEFAULT_PROVIDER, cfg.OPENROUTER_DEFAULT_MODEL

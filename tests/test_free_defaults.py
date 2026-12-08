@@ -1,0 +1,209 @@
+"""Free-model defaults and automatic fallback when a free model runs out."""
+
+import asyncio
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from core import gateway, models
+
+
+class FakeContent:
+    def __init__(self, lines):
+        self._lines = lines
+
+    def __aiter__(self):
+        return self._gen()
+
+    async def _gen(self):
+        for line in self._lines:
+            yield line.encode()
+
+
+class FakeResponse:
+    def __init__(self, status, lines=None, body=""):
+        self.status = status
+        self.content = FakeContent(lines or [])
+        self._body = body
+
+    async def text(self):
+        return self._body
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+
+class FakeSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.payloads = []
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.payloads.append(json)
+        return self.responses.pop(0)
+
+
+def sse(text):
+    return [
+        f'data: {{"choices":[{{"delta":{{"content":"{text}"}}}}]}}\n',
+        "data: [DONE]\n",
+    ]
+
+
+class FreeModelCatalogTests(unittest.TestCase):
+    def test_providers_with_free_tiers_have_defaults(self):
+        self.assertEqual(models.default_free_model("openrouter"), "openrouter/free")
+        self.assertEqual(models.default_free_model("gemini"), "gemini-2.0-flash-lite")
+        self.assertEqual(models.default_free_model("groq"), "llama-3.1-8b-instant")
+        self.assertEqual(models.default_free_model("cerebras"), "llama3.1-8b")
+        self.assertEqual(models.default_free_model("mistral"), "open-mistral-7b")
+
+    def test_paid_only_providers_have_no_free_default(self):
+        for provider in ("openai", "anthropic", "deepseek", "together"):
+            self.assertIsNone(models.default_free_model(provider), provider)
+
+    def test_candidates_keep_current_first_then_free_models(self):
+        candidates = models.free_candidates("groq", "llama-3.1-8b-instant")
+        self.assertEqual(candidates[0], "llama-3.1-8b-instant")
+        self.assertIn("llama-3.3-70b-versatile", candidates)
+        self.assertEqual(len(candidates), len(set(candidates)))
+
+    def test_is_free_model(self):
+        self.assertTrue(models.is_free_model("openrouter", "openrouter/free"))
+        self.assertTrue(models.is_free_model("openrouter", "vendor/model:free"))
+        self.assertTrue(models.is_free_model("gemini", "gemini-2.0-flash"))
+        self.assertFalse(models.is_free_model("openrouter", "openai/gpt-4o"))
+        self.assertFalse(models.is_free_model("openai", "gpt-4o-mini"))
+
+
+class ResolveProviderFreeDefaultTests(unittest.TestCase):
+    def _resolve(self, row):
+        with patch.object(gateway.db, "fetchone", AsyncMock(return_value=row)):
+            return asyncio.run(gateway.resolve_provider(42))
+
+    def test_provider_without_model_uses_its_free_default(self):
+        self.assertEqual(
+            self._resolve({"provider": "gemini", "model": None}),
+            ("gemini", "gemini-2.0-flash-lite"),
+        )
+
+    def test_paid_only_provider_without_model_uses_global_free(self):
+        self.assertEqual(
+            self._resolve({"provider": "openai", "model": None}),
+            ("openrouter", "openrouter/free"),
+        )
+
+    def test_explicit_model_is_respected(self):
+        self.assertEqual(
+            self._resolve({"provider": "groq", "model": "custom-model"}),
+            ("groq", "custom-model"),
+        )
+
+    def test_paid_openrouter_model_is_normalized_to_free(self):
+        self.assertEqual(
+            self._resolve({"provider": "openrouter", "model": "openai/gpt-4o"}),
+            ("openrouter", "openrouter/free"),
+        )
+
+
+class GatewayFreeFallbackTests(unittest.TestCase):
+    def test_quota_error_switches_to_next_free_model(self):
+        session = FakeSession(
+            [
+                FakeResponse(429, body="quota reached"),
+                FakeResponse(200, lines=sse("hello from fallback")),
+            ]
+        )
+        with patch.object(gateway.config, "BIFROST_URL", ""):
+            events = asyncio.run(
+                self._collect(session, "groq", "llama-3.1-8b-instant", "test-key")
+            )
+        self.assertEqual(
+            [p["model"] for p in session.payloads],
+            ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
+        )
+        self.assertIn(("delta", "hello from fallback"), events)
+
+    def test_openrouter_paid_model_auto_switches_to_free(self):
+        session = FakeSession([FakeResponse(200, lines=sse("free hello"))])
+        with (
+            patch.object(gateway.config, "BIFROST_URL", ""),
+            patch.object(gateway.config, "OPENROUTER_FREE_ONLY", True),
+        ):
+            events = asyncio.run(
+                self._collect(session, "openrouter", "openai/gpt-4o", "test-key")
+            )
+        self.assertEqual(session.payloads[0]["model"], "openrouter/free")
+        self.assertIn(("delta", "free hello"), events)
+
+    @staticmethod
+    async def _collect(session, provider, model, key):
+        return [
+            event
+            async for event in gateway.stream_chat(
+                session,
+                provider,
+                model,
+                key,
+                [{"role": "user", "content": "hi"}],
+            )
+        ]
+
+
+class ProviderAndSetupFreeDefaultTests(unittest.TestCase):
+    def _interaction(self):
+        send = AsyncMock()
+        return (
+            SimpleNamespace(
+                user=SimpleNamespace(id=42),
+                response=SimpleNamespace(send_message=send),
+            ),
+            send,
+        )
+
+    def test_setup_modal_prefills_free_default_model(self):
+        from bot.commands import SetupModal
+
+        modal = SetupModal(None, "gemini")
+        self.assertEqual(modal.model.value, "gemini-2.0-flash-lite")
+
+    def test_provider_command_sets_free_default_for_groq_key(self):
+        from bot.commands import AshenCog
+
+        interaction, send = self._interaction()
+        cog = object.__new__(AshenCog)
+        with (
+            patch("bot.commands.db.execute", AsyncMock()) as execute,
+            patch("bot.commands.db.fetchone", AsyncMock(return_value={"1": 1})),
+        ):
+            asyncio.run(
+                AshenCog.provider_cmd.callback(
+                    cog, interaction, SimpleNamespace(value="groq")
+                )
+            )
+        message = send.await_args.args[0]
+        self.assertIn("llama-3.1-8b-instant", message)
+        inserted = execute.await_args.args[1]
+        self.assertIn("llama-3.1-8b-instant", inserted)
+
+    def test_provider_without_free_model_defaults_to_openrouter_free(self):
+        from bot.commands import AshenCog
+
+        interaction, send = self._interaction()
+        cog = object.__new__(AshenCog)
+        with (
+            patch("bot.commands.db.execute", AsyncMock()) as execute,
+            patch("bot.commands.db.fetchone", AsyncMock(return_value=None)),
+        ):
+            asyncio.run(
+                AshenCog.provider_cmd.callback(
+                    cog, interaction, SimpleNamespace(value="openai")
+                )
+            )
+        message = send.await_args.args[0]
+        self.assertIn("openrouter/free", message)
+        inserted = execute.await_args.args[1]
+        self.assertEqual(inserted[1:3], ("openrouter", "openrouter/free"))

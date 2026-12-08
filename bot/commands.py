@@ -61,6 +61,7 @@ class SetupModal(discord.ui.Modal):
         )
         self.model = discord.ui.TextInput(
             label="Model name",
+            default=models.default_free_model(provider) or "",
             placeholder="Exactly as written in your provider's docs",
             min_length=1,
             max_length=100,
@@ -420,38 +421,66 @@ class AshenCog(commands.Cog):
         self, interaction: discord.Interaction, name: app_commands.Choice[str]
     ):
         uid = interaction.user.id
-        await db.execute(
-            "INSERT INTO users(user_id, provider, model, created_at) VALUES(?,?,NULL,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET provider=excluded.provider, model=NULL",
-            (uid, name.value, int(time.time())),
-        )
+        chosen = name.value
+        free_default = models.default_free_model(chosen)
         has_key = await db.fetchone(
-            "SELECT 1 FROM user_keys WHERE user_id=? AND provider=?", (uid, name.value)
+            "SELECT 1 FROM user_keys WHERE user_id=? AND provider=?", (uid, chosen)
         )
-        if has_key:
-            extra = "Now set a model with `/model`."
-        elif name.value == "openrouter":
+
+        oauth_key = None
+        oauth_error: str | None = None
+        if not has_key and chosen == "openrouter":
             # OAuth credentials live in the gateway, not in local user_keys.
             try:
                 oauth_key = await chat.load_oauth_key(uid)
             except chat.UserError as exc:
-                extra = f"OAuth gateway check failed: {exc}"
+                oauth_error = str(exc)
+
+        if has_key:
+            effective_provider = chosen
+            effective_model = free_default
+            if free_default:
+                extra = (
+                    f"Free model set to **{free_default}**. "
+                    "You can change it anytime with `/model`."
+                )
             else:
-                if oauth_key:
-                    await db.execute(
-                        "UPDATE users SET model='openrouter/free' WHERE user_id=?",
-                        (uid,),
-                    )
-                    extra = (
-                        "Your connected OAuth key is ready. "
-                        "Model set to **openrouter/free**."
-                    )
-                else:
-                    extra = "You have no key for it yet: run `/setup`."
+                extra = "Now set a model with `/model`."
+        elif chosen == "openrouter":
+            effective_provider = "openrouter"
+            effective_model = free_default or "openrouter/free"
+            if oauth_error:
+                extra = f"OAuth gateway check failed: {oauth_error}"
+            elif oauth_key:
+                extra = (
+                    "Your connected OAuth key is ready. "
+                    "Model set to **openrouter/free**."
+                )
+            else:
+                extra = "You have no key for it yet: run `/setup`."
+        elif free_default:
+            effective_provider = chosen
+            effective_model = free_default
+            extra = (
+                "You have no key for it yet: run `/setup`. "
+                f"Free model default: **{free_default}**."
+            )
         else:
-            extra = "You have no key for it yet: run `/setup`."
+            effective_provider = "openrouter"
+            effective_model = "openrouter/free"
+            extra = (
+                f"No free model is available on **{chosen}**, so **openrouter/free** "
+                "is your default. Run `/setup` to add a key for that provider "
+                "or connect OpenRouter OAuth."
+            )
+
+        await db.execute(
+            "INSERT INTO users(user_id, provider, model, created_at) VALUES(?,?,?,?) "
+            "ON CONFLICT(user_id) DO UPDATE SET provider=excluded.provider, model=excluded.model",
+            (uid, effective_provider, effective_model, int(time.time())),
+        )
         await interaction.response.send_message(
-            f"Provider set to **{name.value}**. {extra}", ephemeral=True
+            f"Provider set to **{effective_provider}**. {extra}", ephemeral=True
         )
 
     @app_commands.command(name="model", description="Set the model name to use")

@@ -108,8 +108,8 @@ class ProviderCommandOAuthTests(unittest.TestCase):
         self.assertIn("openrouter/free", message)
         self.assertTrue(
             any(
-                "model='openrouter/free'" in str(sql)
-                for sql, _ in (c.args for c in execute.await_args_list)
+                params[1:3] == ("openrouter", "openrouter/free")
+                for _, params in (c.args for c in execute.await_args_list)
             )
         )
 
