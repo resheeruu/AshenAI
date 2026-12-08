@@ -50,6 +50,7 @@ _PROVIDER_FALLBACK_EMOJI = {
 
 
 _RUNTIME_EMOJI_FILE = Path("provider_emojis.json")
+_EMOJI_ASSET_VERSION = "v2-square-white"
 
 
 def _load_runtime_provider_emojis() -> dict[str, str]:
@@ -526,6 +527,10 @@ class AshenCog(commands.Cog):
             headers = {"Authorization": f"Bot {token}"}
             base = f"https://discord.com/api/v10/applications/{app_id}/emojis"
             ids: dict[str, str] = dict(_load_runtime_provider_emojis())
+            if ids.get("_version") == _EMOJI_ASSET_VERSION and all(
+                provider in ids for provider in gateway.PROVIDERS
+            ):
+                return
             async with session.get(base, headers=headers) as resp:
                 if resp.status == 200:
                     for emoji in await resp.json():
@@ -536,16 +541,31 @@ class AshenCog(commands.Cog):
                         ):
                             ids[str(emoji["name"])] = str(emoji["id"])
             assets = Path(__file__).parent / "assets" / "provider_logos"
+            all_updated = True
             for provider in gateway.PROVIDERS:
-                if provider in ids:
-                    continue
                 path = assets / f"{provider}.png"
                 if not path.exists():
+                    all_updated = False
                     continue
                 image = (
                     "data:image/png;base64,"
                     + base64.b64encode(path.read_bytes()).decode()
                 )
+                existing_id = ids.get(provider)
+                if existing_id:
+                    async with session.patch(
+                        f"{base}/{existing_id}",
+                        json={"name": provider, "image": image},
+                        headers=headers,
+                    ) as resp:
+                        if resp.status not in (200, 201):
+                            all_updated = False
+                            log.warning(
+                                "provider emoji update failed provider=%s status=%s",
+                                provider,
+                                resp.status,
+                            )
+                    continue
                 async with session.post(
                     base,
                     json={"name": provider, "image": image},
@@ -555,12 +575,19 @@ class AshenCog(commands.Cog):
                         created = await resp.json()
                         if created.get("id"):
                             ids[provider] = str(created["id"])
+                        else:
+                            all_updated = False
                     else:
+                        all_updated = False
                         log.warning(
                             "provider emoji create failed provider=%s status=%s",
                             provider,
                             resp.status,
                         )
+            if all_updated and all(provider in ids for provider in gateway.PROVIDERS):
+                ids["_version"] = _EMOJI_ASSET_VERSION
+            else:
+                ids.pop("_version", None)
             if ids:
                 _RUNTIME_EMOJI_FILE.write_text(
                     json.dumps(ids, indent=2, sort_keys=True)

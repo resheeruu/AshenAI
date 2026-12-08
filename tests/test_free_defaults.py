@@ -370,6 +370,22 @@ class SetupModelListTests(unittest.TestCase):
         self.assertEqual(emoji.id, 123456789)
         self.assertEqual(emoji.name, "openai")
 
+    def test_provider_logo_assets_are_square_pngs(self):
+        import struct
+        from pathlib import Path
+
+        from core import gateway as gateway_mod
+
+        assets = Path(__file__).parent.parent / "bot" / "assets" / "provider_logos"
+        for provider in gateway_mod.PROVIDERS:
+            path = assets / f"{provider}.png"
+            self.assertTrue(path.exists(), f"missing logo asset for {provider}")
+            data = path.read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", provider)
+            width, height = struct.unpack(">II", data[16:24])
+            self.assertEqual(width, height, f"{provider} logo is not square")
+            self.assertLess(len(data), 256 * 1024, provider)
+
     def test_provider_emoji_uses_runtime_created_emoji_ids(self):
         from bot.commands import _provider_emoji
 
