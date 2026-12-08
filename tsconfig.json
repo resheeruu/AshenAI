@@ -4,12 +4,15 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["node"],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "esModuleInterop": true
   },
-  "include": ["worker_gateway.ts", "tests/**/*.ts"]
+  "files": [
+    "worker_gateway.ts",
+    "tests/worker_gateway.test.ts",
+    "node_modules/@cloudflare/workers-types/index.d.ts"
+  ]
 }
