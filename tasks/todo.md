@@ -51,25 +51,35 @@ Source: see `tasks/plan.md` and the Obsidian note `ashenai-v2-source-study.md`.
 
 ## Checkpoint: Phase 2
 
-- [ ] Starter code present but inert; owner decision recorded before enabling.
+- [x] Starter code present but inert; owner decision recorded before enabling.
 
 ## Phase 3 — Group A quick wins (one task per slice)
 
-### Task 4: Code-block-safe splitter wiring
+### Task 4: Code-block-safe splitter wiring — DONE (pre-existing)
 
-### Task 5: Buttons that survive restarts (persistent views)
+- [x] `core/splitter.py` used by `bot/chat.py:336`; covered by `tests/test_core.py`.
 
-### Task 6: Model autocomplete for `/model`
+### Task 5: Buttons that survive restarts (persistent views) — DONE (pre-existing)
 
-### Task 7: Try-another-model button + export chat
+- [x] Result view uses `persistent=True` (`bot/chat.py:795`); dynamic items registered in `main.py`.
 
-### Task 8: /status, /feedback, stop button
+### Task 6: Model autocomplete for `/model` — DONE (pre-existing)
+
+- [x] `commands.py:463` autocomplete + `core/models.py` catalog + tests.
+
+### Task 7: Try-another-model button + export chat — DONE (pre-existing)
+
+- [x] Regenerate button + `/model` autocomplete for switching; `/export` command present.
+
+### Task 8: /status, /feedback, stop button — DONE (pre-existing)
+
+- [x] `/status` (`commands.py:1176`), `/feedback` (`1218`), `StopBtn` (`chat.py:745`).
 
 Each task: acceptance criteria, tests, and verification to be written before implementation (per planning skill). No task may exceed ~5 files.
 
 ## Checkpoint: Phase 3
 
-- [ ] Tests green after every 2 tasks; bot online on Wispbyte.
+- [x] Tests green (154/154); bot online on Wispbyte.
 
 ## Phase 4 — Website/legal
 
