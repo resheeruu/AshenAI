@@ -125,7 +125,7 @@ Before publishing, replace the `#invite` placeholder with your real bot invite l
 python -m unittest discover -s tests -v
 ```
 
-251 tests, no Discord and no internet required:
+260 tests, no Discord and no internet required:
 
 - **`test_core.py`** — encryption round-trips, wrong-user decryption blocked, tampering detected, stream parsers (OpenAI and Anthropic styles), code-block-safe splitting, key-shaped text detection, SVG charts, usage insights, per-user history isolation, daily limits, retention, ciphertext-only database, and the streaming-to-Discord splitter wiring.
 - **`test_release03.py`** — system-prompt precedence, toolbox prompts, the daily question, trivia parsing, expiry cleanup.
@@ -146,7 +146,7 @@ python -m unittest discover -s tests -v
 
 ## Status
 
-Release 0.5 — 251 automated tests pass. The live Discord, Bifrost and provider connection is Phase 1/2 of the build guide and needs a real bot token and API keys.
+Release 0.5 - 260 automated tests pass. The live Discord, Bifrost and provider connection is Phase 1/2 of the build guide and needs a real bot token and API keys.
 
 Known gaps, tracked rather than hidden:
 

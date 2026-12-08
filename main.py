@@ -185,7 +185,7 @@ for _handler in _logging.getLogger().handlers:
 
 
 from bot import chat, games, webhooks
-from core import config, db, history, qotd
+from core import config, db, history, icons, qotd
 
 
 log = logging.getLogger("ashen")
@@ -236,6 +236,7 @@ class AshenBot(commands.Bot):
         self.nekos_client = Client()
 
     async def setup_hook(self):
+        icons.load()
         log.info(
             "Discord token configured=%s test_guild=%s owner=%s",
             bool(config.DISCORD_TOKEN),
