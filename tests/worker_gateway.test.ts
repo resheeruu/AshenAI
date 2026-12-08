@@ -251,7 +251,9 @@ describe("gateway authentication (bot-to-Worker only)", () => {
       {} as any,
     );
     expect(res.status).toBe(200);
-    expect((await res.json()).accessToken).toBe("sk-or-test");
+    expect(((await res.json()) as { accessToken: string }).accessToken).toBe(
+      "sk-or-test",
+    );
   });
 
   it("surfaces D1/decrypt failures as JSON instead of an uncaught 1101", async () => {

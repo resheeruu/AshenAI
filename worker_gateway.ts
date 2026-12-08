@@ -159,7 +159,7 @@ function textToBase64Url(text: string): string {
   return bytesToBase64Url(new TextEncoder().encode(text));
 }
 
-function base64UrlToBytes(input: string): Uint8Array {
+function base64UrlToBytes(input: string): Uint8Array<ArrayBuffer> {
   // Secrets copied from a dashboard often carry a trailing newline or quotes.
   // Accept standard (+/) and URL-safe (-_) base64, with or without padding.
   const cleaned = input.trim().replace(/^["']|["']$/g, "");
@@ -171,7 +171,9 @@ function base64UrlToBytes(input: string): Uint8Array {
   return out;
 }
 
-async function sha256Bytes(data: Uint8Array): Promise<Uint8Array> {
+async function sha256Bytes(
+  data: Uint8Array<ArrayBuffer>,
+): Promise<Uint8Array<ArrayBuffer>> {
   const digest = await crypto.subtle.digest("SHA-256", data);
   return new Uint8Array(digest);
 }
@@ -206,11 +208,11 @@ export function isGatewayAuthorized(request: Request, env: any): boolean {
  * Fails closed — an unset or malformed secret is a hard error, never a
  * placeholder that would let anyone mint valid tickets.
  */
-function decodeOAuthSecret(raw: unknown): Uint8Array {
+function decodeOAuthSecret(raw: unknown): Uint8Array<ArrayBuffer> {
   if (typeof raw !== "string" || raw.length === 0) {
     throw new Error("OAUTH_SECRET not configured");
   }
-  let bytes: Uint8Array;
+  let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes = base64UrlToBytes(raw);
   } catch {
@@ -231,7 +233,7 @@ async function deriveAesKey(raw: unknown): Promise<CryptoKey> {
   if (typeof raw !== "string" || raw.length === 0) {
     throw new Error("MASTER_KEY_B64 not configured");
   }
-  let bytes: Uint8Array;
+  let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes = base64UrlToBytes(raw);
   } catch {
@@ -424,12 +426,17 @@ async function encryptCredential(
  * or (for legacy Uint8Array binds) a plain object of byte indices. Accept all
  * so credentials written by any earlier version remain readable.
  */
-function asBufferSource(value: unknown): BufferSource | null {
+function asBufferSource(value: unknown): ArrayBuffer | null {
   if (value instanceof ArrayBuffer) return value;
-  if (ArrayBuffer.isView(value)) return value;
+  if (ArrayBuffer.isView(value)) {
+    return value.buffer.slice(
+      value.byteOffset,
+      value.byteOffset + value.byteLength,
+    ) as ArrayBuffer;
+  }
   if (typeof value === "string") {
     try {
-      return base64UrlToBytes(value);
+      return toArrayBuffer(base64UrlToBytes(value));
     } catch {
       return null;
     }
@@ -439,13 +446,13 @@ function asBufferSource(value: unknown): BufferSource | null {
     if (entries.length && entries.every(([key]) => /^\d+$/.test(key))) {
       const bytes = new Uint8Array(entries.length);
       for (const [key, val] of entries) bytes[Number(key)] = Number(val);
-      return bytes;
+      return toArrayBuffer(bytes);
     }
   }
   return null;
 }
 
-export function toArrayBuffer(view: Uint8Array): ArrayBuffer {
+export function toArrayBuffer(view: Uint8Array<ArrayBuffer>): ArrayBuffer {
   return view.buffer.slice(
     view.byteOffset,
     view.byteOffset + view.byteLength,
