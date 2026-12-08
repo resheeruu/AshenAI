@@ -12,6 +12,8 @@ from bot.commands import AshenCog
 class OAuthAutoSetupTests(unittest.TestCase):
     def test_free_model_prefers_the_oauth_key_over_the_global_key(self):
         async def fake_fetchone(sql, params=()):
+            if "openrouter_oauth:" in str(params):
+                return {"value": "123"}
             return None  # no personality row
 
         with (
@@ -29,6 +31,28 @@ class OAuthAutoSetupTests(unittest.TestCase):
         self.assertEqual(setup["provider"], "openrouter")
         self.assertEqual(setup["model"], "openrouter/free")
         self.assertEqual(setup["key"], "sk-or-oauth-key")
+
+    def test_global_free_mode_skips_oauth_lookup_without_marker(self):
+        async def fake_fetchone(sql, params=()):
+            return None
+
+        with (
+            patch(
+                "core.gateway.resolve_provider",
+                AsyncMock(return_value=("openrouter", "openrouter/free")),
+            ),
+            patch.object(
+                chat,
+                "load_oauth_key",
+                AsyncMock(side_effect=chat.UserError("gateway unavailable")),
+            ) as load_oauth_key,
+            patch.object(chat.db, "fetchone", fake_fetchone),
+            patch.dict("os.environ", {"OPENROUTER_API_KEY": "sk-or-global-key"}),
+        ):
+            setup = asyncio.run(chat.load_setup(42))
+
+        load_oauth_key.assert_not_awaited()
+        self.assertEqual(setup["key"], "sk-or-global-key")
 
     def test_oauth_connection_selects_openrouter_free_mode(self):
         with patch.object(chat.db, "execute", AsyncMock()) as execute:

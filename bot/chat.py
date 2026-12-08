@@ -133,6 +133,14 @@ async def load_oauth_key(user_id: int, provider: str = "openrouter") -> str | No
     return None
 
 
+async def has_oauth_marker(user_id: int) -> bool:
+    row = await db.fetchone(
+        "SELECT value FROM meta WHERE key=?",
+        (f"openrouter_oauth:{user_id}",),
+    )
+    return bool(row)
+
+
 async def mark_oauth_connected(user_id: int) -> None:
     """Record OAuth state and auto-select OpenRouter free mode for this user."""
     now = int(time.time())
@@ -245,7 +253,8 @@ async def load_setup(user_id: int) -> dict:
     # including in free mode: signing in should actually use that user's key.
     # The owner's global key is only a fallback for users without OAuth.
     if provider == "openrouter":
-        oauth_key = oauth_key or await load_oauth_key(user_id)
+        if not oauth_key and await has_oauth_marker(user_id):
+            oauth_key = await load_oauth_key(user_id)
         if oauth_key:
             key = oauth_key
         elif model == "openrouter/free":
