@@ -33,16 +33,30 @@ EMBER = 0xE8590C
 PROVIDER_CHOICES = [app_commands.Choice(name=p, value=p) for p in gateway.PROVIDERS]
 
 
+_PROVIDER_FALLBACK_EMOJI = {
+    "openai": "🟢",
+    "anthropic": "✳️",
+    "groq": "⚡",
+    "deepseek": "🐋",
+    "openrouter": "🔀",
+    "mistral": "🌬️",
+    "together": "🤝",
+    "cerebras": "🧠",
+    "gemini": "✨",
+}
+
+
 def _provider_emoji(provider: str):
-    """Custom Discord emoji for a provider, or None (never a Unicode stand-in).
+    """Custom Discord emoji for a provider when configured, else a visible icon.
 
     Set `emoji_id` in core/provider_branding.py once a provider logo has been
-    uploaded as a Discord application/server emoji.
+    uploaded as a Discord application/server emoji; that custom emoji then
+    replaces the fallback icon automatically.
     """
     emoji_id = provider_branding.get_provider_info(provider).get("emoji_id")
-    if not emoji_id:
-        return None
-    return discord.PartialEmoji(name=provider, id=int(emoji_id))
+    if emoji_id:
+        return discord.PartialEmoji(name=provider, id=int(emoji_id))
+    return _PROVIDER_FALLBACK_EMOJI.get(provider)
 
 
 PERSONA_CHOICES = [

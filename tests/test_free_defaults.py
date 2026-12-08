@@ -346,14 +346,16 @@ class SetupModelListTests(unittest.TestCase):
         self.assertEqual(modal.provider, "groq")
         self.assertEqual(modal.model.value, "llama-3.3-70b-versatile")
 
-    def test_provider_picker_uses_custom_emoji_not_unicode(self):
+    def test_provider_picker_shows_provider_emoji_and_custom_id_overrides(self):
         from bot.commands import ProviderPicker
         from core import provider_branding
 
         picker = ProviderPicker(None)
         by_value = {option.value: option for option in picker.select.options}
-        # No custom emoji IDs are configured yet, so options carry no Unicode.
-        self.assertTrue(all(option.emoji is None for option in picker.select.options))
+        # Visible fallback icons for every provider (custom IDs override these).
+        self.assertTrue(all(option.emoji for option in picker.select.options))
+        self.assertEqual(by_value["gemini"].emoji.name, "✨")
+        self.assertEqual(by_value["deepseek"].emoji.name, "🐋")
 
         original = provider_branding.PROVIDER_BRANDING["openai"]["emoji_id"]
         provider_branding.PROVIDER_BRANDING["openai"]["emoji_id"] = 123456789
