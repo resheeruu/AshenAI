@@ -1,0 +1,79 @@
+# AshenAI v2 implementation — task checklist
+
+Source: see `tasks/plan.md` and the Obsidian note `ashenai-v2-source-study.md`.
+
+## Phase 1 — Brand + UI
+
+### Task 1: Ember callback page, no emoji
+
+**Description:** Replace the violet callback HTML in `worker_gateway.ts` with the documented near-black/ember-orange forge theme; remove the 🔗/🕯️ emoji and use an inline hexagon/flame SVG; keep `Content-Type: text/html; charset=utf-8`, the exact `<title>AshenAI · OpenRouter</title>`, success/error copy, and duplicate-load idempotency.
+**Acceptance criteria:**
+
+- [ ] Palette uses `#121212`, `#1E1E22`, `#E9ECEF`, `#E8590C`; dark text on orange.
+- [ ] No emoji glyphs; inline SVG hexagon+flame mark present.
+- [ ] Title, headers, success copy, escaped error reason and `/setup` prompt unchanged in behaviour.
+      **Verification:**
+- [ ] Python 140/140 tests pass.
+- [ ] TS helper check: title, headers, no emoji, escaping.
+- [ ] Live: `/oauth/callback?code=x&state=bad` returns HTML 400 with title.
+      **Dependencies:** None.
+      **Files:** `worker_gateway.ts`, `tests/worker_gateway.test.ts`.
+      **Scope:** S.
+
+## Checkpoint: Phase 1
+
+- [ ] Tests green, commit pushed, live page verified.
+
+## Phase 2 — Starter allowance (disabled by default)
+
+### Task 2: Port starter modules
+
+**Description:** Extract `core/starter.py` and `core/routing.py` from `ashenai (1).zip` into the repo, adapt imports to current `core/config.py`/`core/db.py`, add config flags (`STARTER_ENABLED=0`, caps, kill switch) and unit tests. No public free-tier backend is enabled.
+**Acceptance criteria:**
+
+- [ ] Modules import cleanly with current codebase; 140+ tests pass.
+- [ ] Starter is OFF by default; no provider calls when disabled.
+      **Verification:** Python suite; manual `STARTER_ENABLED=0` check.
+      **Dependencies:** Task 1 (checkpoint).
+      **Files:** `core/starter.py`, `core/routing.py`, `core/config.py`, tests.
+      **Scope:** M.
+
+### Task 3: Wire optional starter route
+
+**Description:** Add the starter route into `/chat` behind the kill switch, with consent, caps, circuit breaker, and "Add my own key" fallback; leave disabled.
+**Acceptance criteria:** BYOK path unchanged; no starter messages when disabled.
+**Verification:** Python suite; Wispbyte deploy check.
+**Dependencies:** Task 2.
+**Scope:** M.
+
+## Checkpoint: Phase 2
+
+- [ ] Starter code present but inert; owner decision recorded before enabling.
+
+## Phase 3 — Group A quick wins (one task per slice)
+
+### Task 4: Code-block-safe splitter wiring
+
+### Task 5: Buttons that survive restarts (persistent views)
+
+### Task 6: Model autocomplete for `/model`
+
+### Task 7: Try-another-model button + export chat
+
+### Task 8: /status, /feedback, stop button
+
+Each task: acceptance criteria, tests, and verification to be written before implementation (per planning skill). No task may exceed ~5 files.
+
+## Checkpoint: Phase 3
+
+- [ ] Tests green after every 2 tasks; bot online on Wispbyte.
+
+## Phase 4 — Website/legal
+
+### Task 9: Integrate landing page + brand pack into `website/`.
+
+### Task 10: Legal placeholders — owner approval required first.
+
+## Checkpoint: Complete
+
+- [ ] All tasks checked; owner review done.

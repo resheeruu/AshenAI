@@ -480,22 +480,28 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
+// Documented AshenAI "forge" palette: near-black, warm grey, one ember accent.
 const CALLBACK_STYLE = `
 :root{color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;
-background:radial-gradient(circle at 50% 0%,#2a1f3d 0%,#15121b 55%,#100e14 100%);
-color:#e8e3f2;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+background:radial-gradient(circle at 50% 0%,#2a2018 0%,#121212 60%,#0e0e0e 100%);
+color:#E9ECEF;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .card{width:100%;max-width:460px;padding:32px 28px;border-radius:18px;
-background:#1b1723;border:1px solid #382b52;box-shadow:0 20px 60px #0008;text-align:center}
-.mark{font-size:30px;margin-bottom:10px}
-h1{margin:0 0 12px;font-size:24px;letter-spacing:.2px;color:#c9b6ff}
-p{margin:0 0 12px;line-height:1.55;font-size:15px;color:#cfc8dd}
-.hint{color:#9d92b3;font-size:14px}
-.detail{margin:18px 0;padding:12px;border-radius:10px;background:#221b2e;
-border:1px solid #4a3566;color:#f0b8c8;font-size:13px;word-break:break-word}
-code{color:#d8c7ff;background:#2a2138;padding:2px 6px;border-radius:5px}
+background:#1E1E22;border:1px solid #3a2a20;box-shadow:0 20px 60px #0009;text-align:center}
+.mark{width:48px;height:50px;margin-bottom:14px}
+h1{margin:0 0 12px;font-size:24px;letter-spacing:.2px;color:#E9ECEF}
+p{margin:0 0 12px;line-height:1.55;font-size:15px;color:#ADB5BD}
+.hint{color:#868b91;font-size:14px}
+code{color:#121212;background:#E8590C;padding:2px 6px;border-radius:5px;font-weight:600}
 `;
+
+// The hexagon+ember mark, drawn as inline SVG (no emoji anywhere in v2).
+const BRAND_MARK = `<svg class="mark" viewBox="-50 -52 100 104" aria-hidden="true">
+<path d="M0-48 44-24V24L0 48-44 24V-24Z" fill="none" stroke="#E8590C" stroke-width="6" stroke-linejoin="round"/>
+<path d="M2-30C16-14 22-4 22 9 22 22 12 31 0 31-12 31-21 22-21 10-21 2-16-4-11-9-10 0-5 5 0 5 6 5 8-2 5-11 3-18 0-24 2-30Z" fill="#E8590C"/>
+<path d="M6-8C14 0 16 8 10 14 14 17 12 23 6 25 1 26-4 23-4 18-4 14-1 12 2 10-1 7 0 2 3 0 4-2 5-5 6-8Z" fill="#FFF9F4"/>
+</svg>`;
 
 export function renderCallbackPage(
   kind: "success" | "error",
@@ -503,11 +509,11 @@ export function renderCallbackPage(
 ): string {
   const body =
     kind === "success"
-      ? `<div class="mark">🔗</div>
+      ? `${BRAND_MARK}
 <h1>Connected to AshenAI</h1>
 <p>Your OpenRouter key is saved and encrypted. You can close this tab and return to Discord.</p>
 <p class="hint">Run <code>/setup</code> again to see the disconnect option.</p>`
-      : `<div class="mark">🕯️</div>
+      : `${BRAND_MARK}
 <h1>Couldn't connect OpenRouter</h1>
 <p>${escapeHtml(reason) || "Something went wrong during authorization."}</p>
 <p class="hint">Return to Discord and run <code>/setup</code> → OpenRouter → Connect with OAuth to try again.</p>`;

@@ -159,6 +159,11 @@ describe("OAuth callback HTML page", () => {
     expect(html).toContain("Connected to AshenAI");
     expect(html).toContain("close this tab");
     expect(html).toContain("Discord");
+    // Documented forge palette and inline hexagon/flame mark, no emoji.
+    expect(html).toContain("#E8590C");
+    expect(html).toContain("#121212");
+    expect(html).toContain("<svg");
+    expect(html).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u);
   });
 
   it("serves the page as UTF-8 HTML with caching disabled", () => {
