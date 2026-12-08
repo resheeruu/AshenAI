@@ -22,6 +22,7 @@ from core import (
     limits,
     models,
     personalities,
+    provider_branding,
     starter,
     vault,
 )
@@ -30,6 +31,20 @@ log = logging.getLogger("ashen.commands")
 EMBER = 0xE8590C
 
 PROVIDER_CHOICES = [app_commands.Choice(name=p, value=p) for p in gateway.PROVIDERS]
+
+
+def _provider_emoji(provider: str):
+    """Custom Discord emoji for a provider, or None (never a Unicode stand-in).
+
+    Set `emoji_id` in core/provider_branding.py once a provider logo has been
+    uploaded as a Discord application/server emoji.
+    """
+    emoji_id = provider_branding.get_provider_info(provider).get("emoji_id")
+    if not emoji_id:
+        return None
+    return discord.PartialEmoji(name=provider, id=int(emoji_id))
+
+
 PERSONA_CHOICES = [
     app_commands.Choice(name=k, value=k) for k in personalities.PRESETS
 ] + [app_commands.Choice(name="custom", value="custom")]
@@ -179,7 +194,10 @@ class ProviderPicker(discord.ui.View):
         self.bot = bot
         self.select = discord.ui.Select(
             placeholder="Choose your AI provider",
-            options=[discord.SelectOption(label=p, value=p) for p in gateway.PROVIDERS],
+            options=[
+                discord.SelectOption(label=p, value=p, emoji=_provider_emoji(p))
+                for p in gateway.PROVIDERS
+            ],
         )
         self.select.callback = self.on_select
         self.add_item(self.select)

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 import time
 
 import aiohttp
@@ -221,6 +222,37 @@ async def maybe_migrate_existing_oauth(user_id: int) -> str | None:
         (f"openrouter_oauth_auto:{user_id}", str(int(time.time()))),
     )
     return oauth_key
+
+
+async def fallback_free_setup(user_id: int, current_provider: str) -> dict | None:
+    """OpenRouter free fallback after a whole provider is exhausted.
+
+    Used when the selected provider/model returns 402/429/503 before any
+    output. Preference order for the fallback key: the user's connected
+    OAuth key, their locally saved OpenRouter key, then the owner's global
+    OpenRouter key. Returns None for OpenRouter itself (the gateway already
+    tries every free OpenRouter route) or when no fallback key exists.
+    """
+    if current_provider == "openrouter":
+        return None
+
+    key: str | None = None
+    if await has_oauth_marker(user_id):
+        try:
+            key = await load_oauth_key(user_id)
+        except UserError:
+            log.warning("oauth fallback lookup failed for user %s", user_id)
+            key = None
+    if not key:
+        try:
+            key = await load_key(user_id, "openrouter")
+        except UserError:
+            key = None
+    if not key:
+        key = os.getenv("OPENROUTER_API_KEY", config.OPENROUTER_API_KEY)
+    if not key:
+        return None
+    return {"provider": "openrouter", "model": "openrouter/free", "key": key}
 
 
 async def maybe_starter_setup(user_id: int) -> dict | None:
@@ -581,8 +613,6 @@ async def _answer(
                 thinking, send, stream, footer, None, stop
             )
     except gateway.GatewayError as e:
-        if added_user:
-            await history.pop_last(user_id, scope, "user")
         await record_usage(
             user_id,
             provider,
@@ -591,8 +621,51 @@ async def _answer(
             "failed",
             int((time.monotonic() - t0) * 1000),
         )
-        await report_gateway_error(send, thinking, e.user_message)
-        return
+        # Whole provider exhausted (no credit / quota / overloaded): switch
+        # to the OpenRouter free route and retry once with the same prompt.
+        # GatewayError statuses here are raised before any output streams.
+        fallback = None
+        if e.status in (402, 429, 503):
+            fallback = await fallback_free_setup(user_id, provider)
+        if fallback:
+            fb_provider = fallback["provider"]
+            fb_model = fallback["model"]
+            fb_key = fallback["key"]
+            fb_footer = f"\n-# {fb_provider}/{fb_model}"
+            if has_lore:
+                fb_footer += "\n-# 📜 this server has custom instructions"
+            if warning:
+                fb_footer += f"\n-# {warning}"
+            try:
+                async with bot.sem:
+                    fb_stream = gateway.stream_chat(
+                        bot.http_session, fb_provider, fb_model, fb_key, msgs
+                    )
+                    text, usage, last = await stream_to_discord(
+                        thinking, send, fb_stream, fb_footer, None, stop
+                    )
+            except gateway.GatewayError as fb_error:
+                if added_user:
+                    await history.pop_last(user_id, scope, "user")
+                await record_usage(user_id, fb_provider, fb_model, None, "failed")
+                await report_gateway_error(send, thinking, fb_error.user_message)
+                return
+            provider, model, key = fb_provider, fb_model, fb_key
+            try:
+                await db.execute(
+                    "INSERT INTO users(user_id, provider, model, created_at) "
+                    "VALUES(?,?,?,?) "
+                    "ON CONFLICT(user_id) DO UPDATE SET "
+                    "provider=excluded.provider, model=excluded.model",
+                    (user_id, provider, model, int(time.time())),
+                )
+            except Exception:  # noqa: BLE001 - answer already delivered
+                log.warning("failed to persist provider fallback for user %s", user_id)
+        else:
+            if added_user:
+                await history.pop_last(user_id, scope, "user")
+            await report_gateway_error(send, thinking, e.user_message)
+            return
 
     if not one_shot:
         await history.add(user_id, scope, "assistant", text or "(empty)")

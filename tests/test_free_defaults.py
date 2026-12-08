@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from bot import chat
 from core import gateway, models
 
 
@@ -344,3 +345,65 @@ class SetupModelListTests(unittest.TestCase):
         modal = send_modal.await_args.args[0]
         self.assertEqual(modal.provider, "groq")
         self.assertEqual(modal.model.value, "llama-3.3-70b-versatile")
+
+    def test_provider_picker_uses_custom_emoji_not_unicode(self):
+        from bot.commands import ProviderPicker
+        from core import provider_branding
+
+        picker = ProviderPicker(None)
+        by_value = {option.value: option for option in picker.select.options}
+        # No custom emoji IDs are configured yet, so options carry no Unicode.
+        self.assertTrue(all(option.emoji is None for option in picker.select.options))
+
+        original = provider_branding.PROVIDER_BRANDING["openai"]["emoji_id"]
+        provider_branding.PROVIDER_BRANDING["openai"]["emoji_id"] = 123456789
+        try:
+            picker = ProviderPicker(None)
+        finally:
+            provider_branding.PROVIDER_BRANDING["openai"]["emoji_id"] = original
+        emoji = {option.value: option for option in picker.select.options}[
+            "openai"
+        ].emoji
+        self.assertIsNotNone(emoji)
+        self.assertEqual(emoji.id, 123456789)
+        self.assertEqual(emoji.name, "openai")
+
+
+class CrossProviderFallbackTests(unittest.TestCase):
+    def test_openrouter_exhaustion_is_not_a_cross_provider_fallback(self):
+        setup = asyncio.run(chat.fallback_free_setup(42, "openrouter"))
+        self.assertIsNone(setup)
+
+    def test_paid_provider_falls_back_to_oauth_free_key(self):
+        with (
+            patch.object(chat, "has_oauth_marker", AsyncMock(return_value=True)),
+            patch.object(chat, "load_oauth_key", AsyncMock(return_value="sk-or-oauth")),
+        ):
+            setup = asyncio.run(chat.fallback_free_setup(42, "openai"))
+        self.assertEqual(setup["provider"], "openrouter")
+        self.assertEqual(setup["model"], "openrouter/free")
+        self.assertEqual(setup["key"], "sk-or-oauth")
+
+    def test_provider_falls_back_to_local_openrouter_key(self):
+        with (
+            patch.object(chat, "has_oauth_marker", AsyncMock(return_value=False)),
+            patch.object(
+                chat, "load_key", AsyncMock(return_value="sk-or-local")
+            ) as load_key,
+        ):
+            setup = asyncio.run(chat.fallback_free_setup(42, "gemini"))
+        load_key.assert_awaited_once_with(42, "openrouter")
+        self.assertEqual(setup["key"], "sk-or-local")
+
+    def test_provider_falls_back_to_global_key(self):
+        async def no_local_key(user_id, provider):
+            raise chat.UserError("missing")
+
+        with (
+            patch.object(chat, "has_oauth_marker", AsyncMock(return_value=False)),
+            patch.object(chat, "load_key", AsyncMock(side_effect=no_local_key)),
+            patch.object(chat.config, "OPENROUTER_API_KEY", "sk-or-global"),
+            patch.dict("os.environ", {"OPENROUTER_API_KEY": "sk-or-global"}),
+        ):
+            setup = asyncio.run(chat.fallback_free_setup(42, "groq"))
+        self.assertEqual(setup["key"], "sk-or-global")
