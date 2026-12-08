@@ -38,6 +38,31 @@ def reply_sender(message: discord.Message):
     return send
 
 
+async def report_gateway_error(send, thinking, message: str) -> None:
+    """Show a provider/gateway failure only to the invoking user when possible.
+
+    Slash follow-ups support ephemeral messages; reply contexts (DMs/mentions)
+    cannot be made private to one user in a guild channel, so the send
+    abstraction decides. The public placeholder is removed on success and
+    reused as a fallback if the private send fails.
+    """
+    content = f"❌ {message}"
+    try:
+        await send(content, ephemeral=True)
+    except Exception:  # noqa: BLE001 - fall back to the placeholder message
+        if thinking is not None:
+            try:
+                await thinking.edit(content=content, view=None)
+            except discord.HTTPException:
+                pass
+        return
+    if thinking is not None:
+        try:
+            await thinking.delete()
+        except discord.HTTPException:
+            pass
+
+
 async def channel_allowed(guild_id, channel_id) -> bool:
     if guild_id is None:
         return True
@@ -566,10 +591,7 @@ async def _answer(
             "failed",
             int((time.monotonic() - t0) * 1000),
         )
-        try:
-            await thinking.edit(content=f"❌ {e.user_message}", view=None)
-        except discord.HTTPException:
-            pass
+        await report_gateway_error(send, thinking, e.user_message)
         return
 
     if not one_shot:

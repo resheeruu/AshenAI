@@ -1,6 +1,9 @@
 """Distinct, secret-safe error messages for gateway and OAuth failures."""
 
+import asyncio
 import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from bot import chat
 from core import gateway
@@ -23,3 +26,27 @@ class ProviderErrorMessages(unittest.TestCase):
         self.assertIn("gateway", chat.oauth_key_error(401).lower())
         self.assertIn("owner", chat.oauth_key_error(500).lower())
         self.assertIsNone(chat.oauth_key_error(404))  # no key yet: fall back
+
+
+class PrivateGatewayErrorTests(unittest.TestCase):
+    def test_gateway_error_is_sent_ephemerally_and_placeholder_deleted(self):
+        send = AsyncMock()
+        thinking = SimpleNamespace(delete=AsyncMock(), edit=AsyncMock())
+
+        asyncio.run(chat.report_gateway_error(send, thinking, "Model not found."))
+
+        send.assert_awaited_once()
+        self.assertEqual(send.await_args.args[0], "❌ Model not found.")
+        self.assertTrue(send.await_args.kwargs["ephemeral"])
+        thinking.delete.assert_awaited_once()
+        thinking.edit.assert_not_awaited()
+
+    def test_gateway_error_falls_back_to_editing_placeholder(self):
+        send = AsyncMock(side_effect=RuntimeError("followup failed"))
+        thinking = SimpleNamespace(delete=AsyncMock(), edit=AsyncMock())
+
+        asyncio.run(chat.report_gateway_error(send, thinking, "Model not found."))
+
+        thinking.edit.assert_awaited_once()
+        self.assertIn("Model not found.", thinking.edit.await_args.kwargs["content"])
+        thinking.delete.assert_not_awaited()
