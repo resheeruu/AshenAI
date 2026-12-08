@@ -20,8 +20,8 @@ OPENROUTER_OAUTH_CLIENT_SECRET = ""
 OPENROUTER_OAUTH_REDIRECT_URI = ""
 OPENROUTER_OAUTH_SCOPE = "read write"
 
-# Gateway secrets (32-byte random secret for state signing)
-OAUTH_SECRET = ""
+# OAUTH_SECRET is set only as a Worker Secret in the Cloudflare Dashboard.
+# Intentionally absent here so deploys cannot overwrite it with an empty var.
 
 # Optional: Override gateway URL if needed
 # OPENROUTER_OAUTH_GATEWAY_URL = ""
