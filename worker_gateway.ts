@@ -661,6 +661,50 @@ async function oauthCallback(request: Request, env: any): Promise<Response> {
 }
 
 /**
+ * GET /oauth/key?userId=<discord id>
+ *
+ * Returns the decrypted OpenRouter credential held by the gateway for a user
+ * (provider=openrouter). Used by the bot to complete the personal-provider key
+ * resolution once an OAuth connection exists.
+ */
+async function oauthKey(request: Request, env: any): Promise<Response> {
+  const url = new URL(request.url);
+  const rawUserId = url.searchParams.get("userId");
+
+  if (!rawUserId || !/^\d{1,20}$/.test(rawUserId)) {
+    return json({ error: "Missing or invalid userId parameter" }, 400);
+  }
+  const userId = Number.parseInt(rawUserId, 10);
+
+  let aesKey: CryptoKey;
+  try {
+    aesKey = await deriveAesKey(env.MASTER_KEY_B64);
+  } catch (err) {
+    return json({ error: (err as Error).message }, 500);
+  }
+
+  const row = await env.DB_D1.prepare(
+    "SELECT ciphertext, nonce FROM user_keys WHERE user_id=? AND provider='openrouter'",
+  )
+    .bind(userId)
+    .first();
+
+  if (!row) {
+    return json({ error: "No OAuth credential found" }, 404);
+  }
+
+  const key = await decryptCredential(
+    row.ciphertext,
+    row.nonce,
+    userId,
+    "openrouter",
+    aesKey,
+  );
+
+  return json({ accessToken: key, provider: "openrouter", userId });
+}
+
+/**
  * Health check endpoint
  */
 async function healthCheck(): Promise<Response> {
@@ -683,6 +727,10 @@ export default {
 
       if (path === "/oauth/callback" || path === "/oauth/webhook") {
         return oauthCallback(request, env);
+      }
+
+      if (path === "/oauth/key") {
+        return oauthKey(request, env);
       }
     }
 

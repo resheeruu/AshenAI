@@ -1,16 +1,18 @@
 """The heart of the bot: limits -> key -> history -> gateway -> streamed Discord reply -> usage."""
+
 import asyncio
 import logging
 import time
 
+import aiohttp
 import discord
 
 from core import config, db, gateway, history, limits, personalities, splitter, vault
 
 log = logging.getLogger("ashen.chat")
 
-LIMIT = 1850       # stay under Discord's 2000-character message cap
-EDIT_EVERY = 1.4   # seconds between live edits (Discord rate-limits edits)
+LIMIT = 1850  # stay under Discord's 2000-character message cap
+EDIT_EVERY = 1.4  # seconds between live edits (Discord rate-limits edits)
 
 
 class UserError(Exception):
@@ -19,51 +21,101 @@ class UserError(Exception):
 
 # ---------- helpers ----------
 
+
 def followup_sender(interaction: discord.Interaction, ephemeral: bool = False):
     async def send(content: str, ephemeral: bool = ephemeral, **kw):
-        return await interaction.followup.send(content, ephemeral=ephemeral, wait=True, **kw)
+        return await interaction.followup.send(
+            content, ephemeral=ephemeral, wait=True, **kw
+        )
+
     return send
 
 
 def reply_sender(message: discord.Message):
     async def send(content: str, ephemeral: bool = False, **kw):
         return await message.reply(content, mention_author=False, **kw)
+
     return send
 
 
 async def channel_allowed(guild_id, channel_id) -> bool:
     if guild_id is None:
         return True
-    row = await db.fetchone("SELECT allowed_channel_id FROM guild_settings WHERE guild_id=?", (guild_id,))
-    return not row or row["allowed_channel_id"] is None or row["allowed_channel_id"] == channel_id
+    row = await db.fetchone(
+        "SELECT allowed_channel_id FROM guild_settings WHERE guild_id=?", (guild_id,)
+    )
+    return (
+        not row
+        or row["allowed_channel_id"] is None
+        or row["allowed_channel_id"] == channel_id
+    )
 
 
 async def load_key(user_id: int, provider: str) -> str:
     row = await db.fetchone(
-        "SELECT ciphertext, nonce FROM user_keys WHERE user_id=? AND provider=?", (user_id, provider)
+        "SELECT ciphertext, nonce FROM user_keys WHERE user_id=? AND provider=?",
+        (user_id, provider),
     )
     if not row:
         raise UserError(f"No API key saved for **{provider}**. Run `/setup`.")
     try:
         return vault.decrypt(row["ciphertext"], row["nonce"], user_id, provider)
     except Exception:
-        raise UserError("Your saved key could not be decrypted. Please run `/setup` again.")
+        raise UserError(
+            "Your saved key could not be decrypted. Please run `/setup` again."
+        )
+
+
+async def load_oauth_key(user_id: int, provider: str = "openrouter") -> str | None:
+    """Fetch a decrypted OAuth-held credential from the gateway, if one exists.
+
+    Returns the plaintext key for a personal OpenRouter OAuth connection whose
+    credential was stored by the OAuth gateway, or None when unavailable. This is
+    the chat-side counterpart of the gateway's encrypted-at-rest storage, and lets
+    the personal OpenRouter path be served from the OAuth credential once a user
+    has connected via /setup -> OpenRouter -> Connect with OAuth.
+    """
+    gateway_url = (config.OPENROUTER_OAUTH_GATEWAY_URL or "").rstrip("/")
+    if not gateway_url:
+        return None
+    try:
+        async with aiohttp.ClientSession() as http:
+            async with http.get(
+                f"{gateway_url}/oauth/key",
+                params={"userId": str(user_id)},
+                timeout=aiohttp.ClientTimeout(total=20),
+            ) as resp:
+                if resp.status != 200:
+                    return None
+                data = await resp.json(content_type=None)
+        key = data.get("accessToken") if isinstance(data, dict) else None
+        if isinstance(key, str) and len(key) >= 8:
+            return key
+    except Exception as exc:
+        log.warning(
+            "oauth key fetch failed for user %s: %s", user_id, type(exc).__name__
+        )
+        return None
+    return None
 
 
 async def load_setup(user_id: int) -> dict:
     from core.gateway import resolve_provider
-    
+
     provider, model = await resolve_provider(user_id)
-    
+
     if not provider:
-        raise UserError("No AI provider configured. Use /setup to configure a personal provider,")
-    
+        raise UserError(
+            "No AI provider configured. Use /setup to configure a personal provider,"
+        )
+
     # Load the key for the resolved provider.
     # For global openrouter/free mode, use the OPENROUTER_API_KEY from env instead of
     # a per-user saved key (since global mode doesn't store individual keys).
     if provider == "openrouter" and model == "openrouter/free":
         # Global free mode: use the API key from environment
         import os
+
         key = os.getenv("OPENROUTER_API_KEY", "")
         if not key:
             raise UserError(
@@ -71,25 +123,37 @@ async def load_setup(user_id: int) -> dict:
                 "Contact the bot owner to set the global API key."
             )
     else:
-        # Personal provider: use the saved encrypted key
-        key = await load_key(user_id, provider)
-    
+        # Personal provider: prefer an OpenRouter OAuth credential held by the
+        # gateway; fall back to a locally saved key (e.g. pasted via /setup).
+        if provider == "openrouter":
+            oauth_key = await load_oauth_key(user_id)
+            if oauth_key:
+                key = oauth_key
+            else:
+                key = await load_key(user_id, provider)
+        else:
+            key = await load_key(user_id, provider)
+
     # Get personality from users table (may be None if using global mode)
     row = await db.fetchone(
         "SELECT personality, custom_prompt FROM users WHERE user_id=?", (user_id,)
     )
     personality = row["personality"] if row and row["personality"] else None
     custom_prompt = row["custom_prompt"] if row and row["custom_prompt"] else None
-    
+
     return {
         "provider": provider,
         "model": model,
-        "system": personalities.get(personality, custom_prompt) if personality or custom_prompt else "",
+        "system": personalities.get(personality, custom_prompt)
+        if personality or custom_prompt
+        else "",
         "key": key,
     }
 
 
-async def record_usage(user_id, provider, model, usage, status: str, latency_ms=None) -> None:
+async def record_usage(
+    user_id, provider, model, usage, status: str, latency_ms=None
+) -> None:
     # Determine request source based on provider/model for billing isolation
     if provider == "openrouter" and model == "openrouter/free":
         request_source = "global_free"
@@ -97,16 +161,28 @@ async def record_usage(user_id, provider, model, usage, status: str, latency_ms=
         request_source = "personal_openrouter"
     else:
         request_source = "personal_byok"
-    
+
     inp, out = usage if usage else (None, None)
     await db.execute(
         "INSERT INTO usage(user_id, provider, model, input_tokens, output_tokens, status, latency_ms, request_source, created_at) "
         "VALUES(?,?,?,?,?,?,?,?,?)",
-        (user_id, provider, model, inp, out, status, latency_ms, request_source, int(time.time())),
+        (
+            user_id,
+            provider,
+            model,
+            inp,
+            out,
+            status,
+            latency_ms,
+            request_source,
+            int(time.time()),
+        ),
     )
 
 
-async def record_answer_meta(message_id: int, user_id: int, provider: str, model: str) -> None:
+async def record_answer_meta(
+    message_id: int, user_id: int, provider: str, model: str
+) -> None:
     """Remember which model wrote a message so the rating buttons know (guide A7)."""
     await db.execute(
         "INSERT INTO answer_meta(message_id, user_id, provider, model, created_at) VALUES(?,?,?,?,?) "
@@ -115,14 +191,19 @@ async def record_answer_meta(message_id: int, user_id: int, provider: str, model
     )
 
 
-async def record_rating(user_id: int, message_id: int, rating: int) -> tuple[str, str] | None:
+async def record_rating(
+    user_id: int, message_id: int, rating: int
+) -> tuple[str, str] | None:
     """Store the user's latest rating per model. Returns (provider, model) or None."""
-    meta = await db.fetchone("SELECT provider, model FROM answer_meta WHERE message_id=?", (message_id,))
+    meta = await db.fetchone(
+        "SELECT provider, model FROM answer_meta WHERE message_id=?", (message_id,)
+    )
     if not meta:
         return None
     provider, model = meta["provider"], meta["model"]
     await db.execute(
-        "DELETE FROM ratings WHERE user_id=? AND provider=? AND model=?", (user_id, provider, model)
+        "DELETE FROM ratings WHERE user_id=? AND provider=? AND model=?",
+        (user_id, provider, model),
     )
     await db.execute(
         "INSERT INTO ratings(user_id, provider, model, rating, created_at) VALUES(?,?,?,?,?)",
@@ -132,7 +213,9 @@ async def record_rating(user_id: int, message_id: int, rating: int) -> tuple[str
 
 
 async def keyguard_enabled(guild_id: int) -> bool:
-    row = await db.fetchone("SELECT keyguard FROM guild_settings WHERE guild_id=?", (guild_id,))
+    row = await db.fetchone(
+        "SELECT keyguard FROM guild_settings WHERE guild_id=?", (guild_id,)
+    )
     return bool(row and row["keyguard"])
 
 
@@ -155,16 +238,21 @@ async def build_system(bot, user_id: int, scope: str, setup: dict) -> tuple[str,
 
     chosen = False
     if channel_id is not None:
-        row = await db.fetchone("SELECT text FROM channel_personas WHERE channel_id=?", (channel_id,))
+        row = await db.fetchone(
+            "SELECT text FROM channel_personas WHERE channel_id=?", (channel_id,)
+        )
         if row and row["text"].strip():
             persona = row["text"].strip()
             system = personalities.get(persona, persona)  # preset name or raw text
             chosen = True
     if not chosen:
-        urow = await db.fetchone("SELECT personality_custom FROM users WHERE user_id=?", (user_id,))
+        urow = await db.fetchone(
+            "SELECT personality_custom FROM users WHERE user_id=?", (user_id,)
+        )
         if guild_id and not (urow and urow["personality_custom"]):
             grow = await db.fetchone(
-                "SELECT default_personality FROM guild_settings WHERE guild_id=?", (guild_id,)
+                "SELECT default_personality FROM guild_settings WHERE guild_id=?",
+                (guild_id,),
             )
             if grow and grow["default_personality"]:
                 default = grow["default_personality"].strip()
@@ -172,17 +260,24 @@ async def build_system(bot, user_id: int, scope: str, setup: dict) -> tuple[str,
 
     has_lore = False
     if guild_id:
-        lrow = await db.fetchone("SELECT text FROM guild_lore WHERE guild_id=?", (guild_id,))
+        lrow = await db.fetchone(
+            "SELECT text FROM guild_lore WHERE guild_id=?", (guild_id,)
+        )
         if lrow and lrow["text"].strip():
-            system = (f"{system}\n\nServer context (always apply, the admins asked for this):\n"
-                      f"{lrow['text'].strip()}")
+            system = (
+                f"{system}\n\nServer context (always apply, the admins asked for this):\n"
+                f"{lrow['text'].strip()}"
+            )
             has_lore = True
     return system, has_lore
 
 
 # ---------- streaming to Discord ----------
 
-async def stream_to_discord(first, send, agen, footer: str, view, stop: asyncio.Event | None = None):
+
+async def stream_to_discord(
+    first, send, agen, footer: str, view, stop: asyncio.Event | None = None
+):
     """Edits `first` as text arrives; starts new messages when one fills up.
 
     When `stop` is set the loop breaks early, the HTTP stream is closed (which
@@ -221,21 +316,35 @@ async def stream_to_discord(first, send, agen, footer: str, view, stop: asyncio.
                 await cur.edit(content=buf + " ▌")
                 last = now
     finally:
-        await agen.aclose()  # leaving the HTTP request makes the provider stop generating
+        await (
+            agen.aclose()
+        )  # leaving the HTTP request makes the provider stop generating
     if stopped and full:
         final = (buf.strip() or "…") + " *(stopped)*"
     elif stopped:
         final = "⏹️ Stopped before any text arrived."
     else:
-        final = buf.strip() or ("(The model returned an empty reply.)" if not full else "…")
+        final = buf.strip() or (
+            "(The model returned an empty reply.)" if not full else "…"
+        )
     await cur.edit(content=final + footer, view=view)
     return "".join(full), usage, cur
 
 
 # ---------- the main entry point ----------
 
-async def answer(bot, user_id, scope, send, *, user_text=None, regenerate=False, one_shot=False,
-                 thinking=None):
+
+async def answer(
+    bot,
+    user_id,
+    scope,
+    send,
+    *,
+    user_text=None,
+    regenerate=False,
+    one_shot=False,
+    thinking=None,
+):
     if user_id in bot.busy:
         await send("⏳ I'm still answering your previous message.", ephemeral=True)
         return
@@ -243,15 +352,21 @@ async def answer(bot, user_id, scope, send, *, user_text=None, regenerate=False,
     stop = asyncio.Event()
     bot.stops[user_id] = stop
     try:
-        await _answer(bot, user_id, scope, send, user_text, regenerate, one_shot, thinking, stop)
+        await _answer(
+            bot, user_id, scope, send, user_text, regenerate, one_shot, thinking, stop
+        )
     except discord.HTTPException:
-        log.exception("Discord rejected an edit or send (message deleted or permissions missing?)")
+        log.exception(
+            "Discord rejected an edit or send (message deleted or permissions missing?)"
+        )
     finally:
         bot.busy.discard(user_id)
         bot.stops.pop(user_id, None)
 
 
-async def _answer(bot, user_id, scope, send, user_text, regenerate, one_shot, thinking, stop):
+async def _answer(
+    bot, user_id, scope, send, user_text, regenerate, one_shot, thinking, stop
+):
     try:
         blocked = await limits.check(user_id)
         if blocked:
@@ -265,7 +380,10 @@ async def _answer(bot, user_id, scope, send, user_text, regenerate, one_shot, th
     provider, model, key = setup["provider"], setup["model"], setup["key"]
     added_user = False
     if one_shot:
-        msgs = [{"role": "system", "content": setup["system"]}, {"role": "user", "content": user_text}]
+        msgs = [
+            {"role": "system", "content": setup["system"]},
+            {"role": "user", "content": user_text},
+        ]
     else:
         if regenerate:
             await history.pop_last(user_id, scope, "assistant")
@@ -294,11 +412,20 @@ async def _answer(bot, user_id, scope, send, user_text, regenerate, one_shot, th
     try:
         async with bot.sem:
             stream = gateway.stream_chat(bot.http_session, provider, model, key, msgs)
-            text, usage, last = await stream_to_discord(thinking, send, stream, footer, None, stop)
+            text, usage, last = await stream_to_discord(
+                thinking, send, stream, footer, None, stop
+            )
     except gateway.GatewayError as e:
         if added_user:
             await history.pop_last(user_id, scope, "user")
-        await record_usage(user_id, provider, model, None, "failed", int((time.monotonic() - t0) * 1000))
+        await record_usage(
+            user_id,
+            provider,
+            model,
+            None,
+            "failed",
+            int((time.monotonic() - t0) * 1000),
+        )
         try:
             await thinking.edit(content=f"❌ {e.user_message}", view=None)
         except discord.HTTPException:
@@ -307,16 +434,22 @@ async def _answer(bot, user_id, scope, send, user_text, regenerate, one_shot, th
 
     if not one_shot:
         await history.add(user_id, scope, "assistant", text or "(empty)")
-    await record_usage(user_id, provider, model, usage, "success", int((time.monotonic() - t0) * 1000))
+    await record_usage(
+        user_id, provider, model, usage, "success", int((time.monotonic() - t0) * 1000)
+    )
 
     if last is not thinking:
         try:
-            await thinking.edit(view=None)  # multi-part answer: clear the Stop button from the parent
+            await thinking.edit(
+                view=None
+            )  # multi-part answer: clear the Stop button from the parent
         except discord.HTTPException:
             pass
     if not one_shot:
         await record_answer_meta(last.id, user_id, provider, model)
-    view = ReplyView(bot, user_id, scope, delete_only=one_shot, msg_id=0 if one_shot else last.id)
+    view = ReplyView(
+        bot, user_id, scope, delete_only=one_shot, msg_id=0 if one_shot else last.id
+    )
     try:
         await last.edit(view=view)
     except discord.HTTPException:
@@ -330,7 +463,9 @@ async def simple_reply(bot, user_id, scope, user_text, system) -> str:
         raise UserError(blocked)
     setup = await load_setup(user_id)
     await history.add(user_id, scope, "user", user_text)
-    msgs = [{"role": "system", "content": system}] + await history.recent(user_id, scope, config.HISTORY_LIMIT)
+    msgs = [{"role": "system", "content": system}] + await history.recent(
+        user_id, scope, config.HISTORY_LIMIT
+    )
     try:
         async with bot.sem:
             text, usage = await gateway.complete(
@@ -371,14 +506,21 @@ class _OwnerCheck:
         return True
 
 
-class RegenBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
-               template=rf"{PREFIX}:regen:(?P<owner>\d+):(?P<scope>.*)"):
+class RegenBtn(
+    _OwnerCheck,
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=rf"{PREFIX}:regen:(?P<owner>\d+):(?P<scope>.*)",
+):
     def __init__(self, owner: int, scope: str):
         """__init__ command."""
-        super().__init__(discord.ui.Button(
-            label="Regenerate", emoji="🔄", style=discord.ButtonStyle.secondary,
-            custom_id=f"{PREFIX}:regen:{owner}:{scope}",
-        ))
+        super().__init__(
+            discord.ui.Button(
+                label="Regenerate",
+                emoji="🔄",
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"{PREFIX}:regen:{owner}:{scope}",
+            )
+        )
         self.owner, self.scope = owner, scope
 
     @classmethod
@@ -387,18 +529,30 @@ class RegenBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
 
     async def callback(self, interaction: discord.Interaction):
         await interaction.response.defer()
-        await answer(interaction.client, self.owner, self.scope,
-                     followup_sender(interaction), regenerate=True)
+        await answer(
+            interaction.client,
+            self.owner,
+            self.scope,
+            followup_sender(interaction),
+            regenerate=True,
+        )
 
 
-class ShorterBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
-                 template=rf"{PREFIX}:shorter:(?P<owner>\d+):(?P<scope>.*)"):
+class ShorterBtn(
+    _OwnerCheck,
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=rf"{PREFIX}:shorter:(?P<owner>\d+):(?P<scope>.*)",
+):
     def __init__(self, owner: int, scope: str):
         """__init__ command."""
-        super().__init__(discord.ui.Button(
-            label="Shorter", emoji="✂️", style=discord.ButtonStyle.secondary,
-            custom_id=f"{PREFIX}:shorter:{owner}:{scope}",
-        ))
+        super().__init__(
+            discord.ui.Button(
+                label="Shorter",
+                emoji="✂️",
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"{PREFIX}:shorter:{owner}:{scope}",
+            )
+        )
         self.owner, self.scope = owner, scope
 
     @classmethod
@@ -407,19 +561,30 @@ class ShorterBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
 
     async def callback(self, interaction: discord.Interaction):
         await interaction.response.defer()
-        await answer(interaction.client, self.owner, self.scope,
-                     followup_sender(interaction),
-                     user_text="Please rewrite your previous answer more briefly.")
+        await answer(
+            interaction.client,
+            self.owner,
+            self.scope,
+            followup_sender(interaction),
+            user_text="Please rewrite your previous answer more briefly.",
+        )
 
 
-class MoreBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
-              template=rf"{PREFIX}:more:(?P<owner>\d+):(?P<scope>.*)"):
+class MoreBtn(
+    _OwnerCheck,
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=rf"{PREFIX}:more:(?P<owner>\d+):(?P<scope>.*)",
+):
     def __init__(self, owner: int, scope: str):
         """__init__ command."""
-        super().__init__(discord.ui.Button(
-            label="Continue", emoji="➕", style=discord.ButtonStyle.secondary,
-            custom_id=f"{PREFIX}:more:{owner}:{scope}",
-        ))
+        super().__init__(
+            discord.ui.Button(
+                label="Continue",
+                emoji="➕",
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"{PREFIX}:more:{owner}:{scope}",
+            )
+        )
         self.owner, self.scope = owner, scope
 
     @classmethod
@@ -428,19 +593,30 @@ class MoreBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
 
     async def callback(self, interaction: discord.Interaction):
         await interaction.response.defer()
-        await answer(interaction.client, self.owner, self.scope,
-                     followup_sender(interaction),
-                     user_text="Please continue from where you stopped.")
+        await answer(
+            interaction.client,
+            self.owner,
+            self.scope,
+            followup_sender(interaction),
+            user_text="Please continue from where you stopped.",
+        )
 
 
-class DeleteBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
-                template=rf"{PREFIX}:del:(?P<owner>\d+):(?P<scope>.*)"):
+class DeleteBtn(
+    _OwnerCheck,
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=rf"{PREFIX}:del:(?P<owner>\d+):(?P<scope>.*)",
+):
     def __init__(self, owner: int, scope: str):
         """__init__ command."""
-        super().__init__(discord.ui.Button(
-            label="Delete", emoji="🗑️", style=discord.ButtonStyle.danger,
-            custom_id=f"{PREFIX}:del:{owner}:{scope}",
-        ))
+        super().__init__(
+            discord.ui.Button(
+                label="Delete",
+                emoji="🗑️",
+                style=discord.ButtonStyle.danger,
+                custom_id=f"{PREFIX}:del:{owner}:{scope}",
+            )
+        )
         self.owner, self.scope = owner, scope
 
     @classmethod
@@ -453,19 +629,28 @@ class DeleteBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
             await interaction.message.delete()
         except discord.HTTPException:
             try:
-                await interaction.edit_original_response(content="🗑️ Removed.", embed=None, view=None)
+                await interaction.edit_original_response(
+                    content="🗑️ Removed.", embed=None, view=None
+                )
             except discord.HTTPException:
                 pass
 
 
-class RateUpBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
-                template=rf"{PREFIX}:up:(?P<owner>\d+):(?P<msg>\d+)"):
+class RateUpBtn(
+    _OwnerCheck,
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=rf"{PREFIX}:up:(?P<owner>\d+):(?P<msg>\d+)",
+):
     def __init__(self, owner: int, msg_id: int):
         """__init__ command."""
-        super().__init__(discord.ui.Button(
-            label="Good", emoji="👍", style=discord.ButtonStyle.success,
-            custom_id=f"{PREFIX}:up:{owner}:{msg_id}",
-        ))
+        super().__init__(
+            discord.ui.Button(
+                label="Good",
+                emoji="👍",
+                style=discord.ButtonStyle.success,
+                custom_id=f"{PREFIX}:up:{owner}:{msg_id}",
+            )
+        )
         self.owner, self.owner_msg = owner, msg_id
 
     @classmethod
@@ -485,14 +670,21 @@ class RateUpBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
         )
 
 
-class RateDownBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
-                  template=rf"{PREFIX}:down:(?P<owner>\d+):(?P<msg>\d+)"):
+class RateDownBtn(
+    _OwnerCheck,
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=rf"{PREFIX}:down:(?P<owner>\d+):(?P<msg>\d+)",
+):
     def __init__(self, owner: int, msg_id: int):
         """__init__ command."""
-        super().__init__(discord.ui.Button(
-            label="Bad", emoji="👎", style=discord.ButtonStyle.danger,
-            custom_id=f"{PREFIX}:down:{owner}:{msg_id}",
-        ))
+        super().__init__(
+            discord.ui.Button(
+                label="Bad",
+                emoji="👎",
+                style=discord.ButtonStyle.danger,
+                custom_id=f"{PREFIX}:down:{owner}:{msg_id}",
+            )
+        )
         self.owner, self.owner_msg = owner, msg_id
 
     @classmethod
@@ -512,14 +704,21 @@ class RateDownBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
         )
 
 
-class StopBtn(_OwnerCheck, discord.ui.DynamicItem[discord.ui.Button],
-              template=rf"{PREFIX}:stop:(?P<owner>\d+)"):
+class StopBtn(
+    _OwnerCheck,
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=rf"{PREFIX}:stop:(?P<owner>\d+)",
+):
     def __init__(self, owner: int):
         """__init__ command."""
-        super().__init__(discord.ui.Button(
-            label="Stop", emoji="⏹️", style=discord.ButtonStyle.danger,
-            custom_id=f"{PREFIX}:stop:{owner}",
-        ))
+        super().__init__(
+            discord.ui.Button(
+                label="Stop",
+                emoji="⏹️",
+                style=discord.ButtonStyle.danger,
+                custom_id=f"{PREFIX}:stop:{owner}",
+            )
+        )
         self.owner = owner
 
     @classmethod
@@ -549,9 +748,13 @@ class StopView(discord.ui.View):
 
 
 class ReplyView(discord.ui.View):
-    def __init__(self, bot, owner_id: int, scope: str, delete_only: bool = False, msg_id: int = 0):
+    def __init__(
+        self, bot, owner_id: int, scope: str, delete_only: bool = False, msg_id: int = 0
+    ):
         """__init__ command."""
-        super().__init__(timeout=None)  # persistent: buttons survive restarts (guide A3)
+        super().__init__(
+            timeout=None
+        )  # persistent: buttons survive restarts (guide A3)
         self.bot, self.owner_id, self.scope = bot, owner_id, scope
         if not delete_only:
             self.add_item(RegenBtn(owner_id, scope))
