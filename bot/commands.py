@@ -40,7 +40,7 @@ _PROVIDER_FALLBACK_EMOJI = provider_branding.PROVIDER_FALLBACK_EMOJI
 
 
 _RUNTIME_EMOJI_FILE = Path("provider_emojis.json")
-_EMOJI_ASSET_VERSION = "v2-square-white"
+_EMOJI_ASSET_VERSION = "v3-lobehub"
 
 
 def _load_runtime_provider_emojis() -> dict[str, str]:
