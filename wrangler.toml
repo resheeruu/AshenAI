@@ -1,10 +1,7 @@
 # AshenAI OAuth Gateway - Cloudflare Workers Configuration
 
-[workers]
 name = "ashenai-oauth-gateway"
-type = "javascript"
-
-# Compatibility flags for broader API support
+main = "worker_gateway.ts"
 compatibility_flags = ["nodejs", "es2020"]
 
 [[kv_namespaces]]
