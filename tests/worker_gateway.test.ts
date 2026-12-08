@@ -206,6 +206,31 @@ describe("gateway authentication (bot-to-Worker only)", () => {
     expect(res.status).toBe(401);
   });
 
+  it("surfaces D1/decrypt failures as JSON instead of an uncaught 1101", async () => {
+    const failingD1 = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => {
+            throw new Error("D1 read failed");
+          },
+        }),
+      }),
+    };
+    const res = await worker.fetch(
+      new Request("https://gw/oauth/key?userId=1", {
+        headers: { Authorization: "Bearer gateway-secret" },
+      }),
+      {
+        GATEWAY_AUTH_SECRET: "gateway-secret",
+        MASTER_KEY_B64: "29sLvtRi/wAH/BOTt8hOrymj/3maOMnMMUPtwR0bvag=",
+        DB_D1: failingD1,
+      },
+      {} as any,
+    );
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "D1 read failed" });
+  });
+
   it("authenticates the D1 diagnostic and reports applied tables", async () => {
     const unauth = await worker.fetch(
       new Request("https://gw/admin/d1-check"),

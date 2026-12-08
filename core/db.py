@@ -210,6 +210,7 @@ async def init() -> None:
     _add_column("users", "reply_language", "TEXT")
     _add_column("guild_settings", "default_personality", "TEXT")
     _add_column("usage", "guild_id", "INTEGER")
+    _add_column("usage", "request_source", "TEXT NOT NULL DEFAULT 'personal'")
     _add_column("user_keys", "last_used", "INTEGER")
     _add_column("user_keys", "last_error", "TEXT")
     _conn.commit()

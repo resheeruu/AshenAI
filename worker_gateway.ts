@@ -861,23 +861,33 @@ async function oauthKey(request: Request, env: any): Promise<Response> {
     return json({ error: (err as Error).message }, 500);
   }
 
-  const row = await env.DB_D1.prepare(
-    "SELECT ciphertext, nonce FROM user_keys WHERE user_id=? AND provider='openrouter'",
-  )
-    .bind(userId)
-    .first();
+  let row: any;
+  try {
+    row = await env.DB_D1.prepare(
+      "SELECT ciphertext, nonce FROM user_keys WHERE user_id=? AND provider='openrouter'",
+    )
+      .bind(userId)
+      .first();
+  } catch (err) {
+    return json({ error: (err as Error).message }, 500);
+  }
 
   if (!row) {
     return json({ error: "No OAuth credential found" }, 404);
   }
 
-  const key = await decryptCredential(
-    row.ciphertext,
-    row.nonce,
-    userId,
-    "openrouter",
-    aesKey,
-  );
+  let key: string;
+  try {
+    key = await decryptCredential(
+      row.ciphertext,
+      row.nonce,
+      userId,
+      "openrouter",
+      aesKey,
+    );
+  } catch (err) {
+    return json({ error: (err as Error).message }, 500);
+  }
 
   return json({ accessToken: key, provider: "openrouter", userId });
 }
