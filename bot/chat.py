@@ -99,12 +99,47 @@ async def load_oauth_key(user_id: int, provider: str = "openrouter") -> str | No
     return None
 
 
+async def maybe_starter_setup(user_id: int) -> dict | None:
+    """Return a starter setup only when enabled, configured and within caps."""
+    from core import starter
+
+    if not starter.enabled():
+        return None
+    blocked = await starter.check(user_id)
+    if blocked:
+        raise UserError(blocked[1])
+    return {
+        "provider": starter.PROVIDER,
+        "model": config.STARTER_MODEL or "auto",
+        "system": "",
+        "key": config.STARTER_KEY,
+        "starter": True,
+    }
+
+
+def check_starter_input(setup: dict, user_text: str) -> None:
+    """Starter messages are capped; personal/BYOK keys keep the normal limit."""
+    if setup.get("starter") and user_text and len(user_text) > config.STARTER_MAX_INPUT:
+        raise UserError(
+            f"Starter messages can be up to {config.STARTER_MAX_INPUT:,} characters. "
+            "Use /setup with your own key for longer messages."
+        )
+
+
+def history_limit(setup: dict) -> int:
+    """Shorter memory on the shared starter route (Launch Plan C3)."""
+    return config.STARTER_HISTORY if setup.get("starter") else config.HISTORY_LIMIT
+
+
 async def load_setup(user_id: int) -> dict:
     from core.gateway import resolve_provider
 
     provider, model = await resolve_provider(user_id)
 
     if not provider:
+        starter_setup = await maybe_starter_setup(user_id)
+        if starter_setup is not None:
+            return starter_setup
         raise UserError(
             "No AI provider configured. Use /setup to configure a personal provider,"
         )
@@ -155,7 +190,9 @@ async def record_usage(
     user_id, provider, model, usage, status: str, latency_ms=None
 ) -> None:
     # Determine request source based on provider/model for billing isolation
-    if provider == "openrouter" and model == "openrouter/free":
+    if provider == "starter":
+        request_source = "starter"
+    elif provider == "openrouter" and model == "openrouter/free":
         request_source = "global_free"
     elif provider == "openrouter":
         request_source = "personal_openrouter"
@@ -372,6 +409,7 @@ async def _answer(
         if blocked:
             raise UserError(blocked)
         setup = await load_setup(user_id)
+        check_starter_input(setup, user_text)
     except UserError as e:
         await send(f"⚠️ {e}", ephemeral=True)
         return
@@ -390,7 +428,7 @@ async def _answer(
         if user_text:
             await history.add(user_id, scope, "user", user_text)
             added_user = True
-        past = await history.recent(user_id, scope, config.HISTORY_LIMIT)
+        past = await history.recent(user_id, scope, history_limit(setup))
         if not past:
             await send("⚠️ Nothing to continue yet. Start with `/chat`.", ephemeral=True)
             return

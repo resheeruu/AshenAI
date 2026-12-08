@@ -5,6 +5,7 @@ Mode 1 (default): through Bifrost at BIFROST_URL. The user's key is sent with th
 Mode 2 (BIFROST_URL empty): "direct mode", calls the provider itself. Fallback if Bifrost
   will not run on your device.
 """
+
 import asyncio
 import json
 import logging
@@ -63,12 +64,32 @@ def _redact(text: str, secret: str) -> str:
 
 def _openai_target(provider: str, model: str, api_key: str):
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    if provider == "starter":
+        if not config.STARTER_URL:
+            raise GatewayError(
+                "The starter service is not set up. Add your own key with /setup."
+            )
+        # The operator's key is used here, never the user's BYOK key.
+        return (
+            f"{config.STARTER_URL}/v1/chat/completions",
+            model or config.STARTER_MODEL or "auto",
+            {
+                "Authorization": f"Bearer {config.STARTER_KEY}",
+                "Content-Type": "application/json",
+            },
+        )
     if config.BIFROST_URL:
         headers["x-bf-direct-key"] = "true"
-        return f"{config.BIFROST_URL}/v1/chat/completions", f"{provider}/{model}", headers
+        return (
+            f"{config.BIFROST_URL}/v1/chat/completions",
+            f"{provider}/{model}",
+            headers,
+        )
     base = OPENAI_COMPAT.get(provider)
     if not base:
-        raise GatewayError("This provider needs the Bifrost gateway. Set BIFROST_URL or use another provider.")
+        raise GatewayError(
+            "This provider needs the Bifrost gateway. Set BIFROST_URL or use another provider."
+        )
     return f"{base}/chat/completions", model, headers
 
 
@@ -77,8 +98,8 @@ async def _lines(resp):
         yield raw.decode("utf-8", "ignore")
 
 
-
 # --- Model Catalog ---
+
 
 async def fetch_model_catalog(provider: str | None = None) -> dict[str, list[str]]:
     """Fetch the live model catalog from OpenRouter."""
@@ -110,18 +131,33 @@ async def fetch_model_catalog(provider: str | None = None) -> dict[str, list[str
         log.warning("Failed to fetch model catalog: %s", e)
         return {}
 
-async def stream_chat(session: aiohttp.ClientSession, provider: str, model: str, api_key: str, messages: list):
+
+async def stream_chat(
+    session: aiohttp.ClientSession,
+    provider: str,
+    model: str,
+    api_key: str,
+    messages: list,
+):
     """Async generator of ("delta", text) and ("usage", (in, out)) events."""
     # Free-only mode check
-    if config.OPENROUTER_FREE_ONLY and provider == "openrouter" and model != "openrouter/free":
+    if (
+        config.OPENROUTER_FREE_ONLY
+        and provider == "openrouter"
+        and model != "openrouter/free"
+    ):
         raise GatewayError(
             "Free-only mode: requested model is not a free model. "
             "Use /provider /model to configure a different provider, or disable FREE_ONLY mode."
         )
-    timeout = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=config.REQUEST_TIMEOUT)
+    timeout = aiohttp.ClientTimeout(
+        total=None, sock_connect=15, sock_read=config.REQUEST_TIMEOUT
+    )
     try:
         if provider == "anthropic" and not config.BIFROST_URL:
-            async for ev in _stream_anthropic(session, model, api_key, messages, timeout):
+            async for ev in _stream_anthropic(
+                session, model, api_key, messages, timeout
+            ):
                 yield ev
             return
 
@@ -130,17 +166,23 @@ async def stream_chat(session: aiohttp.ClientSession, provider: str, model: str,
             payload = {"model": body_model, "messages": messages, "stream": True}
             if include_usage:
                 payload["stream_options"] = {"include_usage": True}
-            async with session.post(url, json=payload, headers=headers, timeout=timeout) as resp:
+            async with session.post(
+                url, json=payload, headers=headers, timeout=timeout
+            ) as resp:
                 if resp.status == 400 and include_usage:
                     continue  # some endpoints reject stream_options: retry once without it
                 if resp.status != 200:
                     body = _redact((await resp.text())[:300], api_key)
-                    log.warning("provider=%s status=%s body=%s", provider, resp.status, body)
+                    log.warning(
+                        "provider=%s status=%s body=%s", provider, resp.status, body
+                    )
                     raise GatewayError(_explain(resp.status), resp.status)
                 async for line in _lines(resp):
                     for kind, val in parse_openai_line(line):
                         if kind == "error":
-                            raise GatewayError("The provider reported an error while answering.")
+                            raise GatewayError(
+                                "The provider reported an error while answering."
+                            )
                         if kind in ("delta", "usage"):
                             yield kind, val
                 return
@@ -149,7 +191,9 @@ async def stream_chat(session: aiohttp.ClientSession, provider: str, model: str,
     except aiohttp.ClientConnectorError:
         where = "the Bifrost gateway" if config.BIFROST_URL else "the provider"
         log.error("cannot connect to %s", where)
-        raise GatewayError(f"Could not reach {where}. If this keeps happening, tell the bot owner.")
+        raise GatewayError(
+            f"Could not reach {where}. If this keeps happening, tell the bot owner."
+        )
     except aiohttp.ClientError:
         raise GatewayError("Network error while talking to the AI service. Try again.")
 
@@ -160,9 +204,15 @@ async def _stream_anthropic(session, model, api_key, messages, timeout):
     payload = {"model": model, "max_tokens": 2048, "messages": turns, "stream": True}
     if system:
         payload["system"] = system
-    headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    headers = {
+        "x-api-key": api_key,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+    }
     parser = AnthropicParser()
-    async with session.post(ANTHROPIC_URL, json=payload, headers=headers, timeout=timeout) as resp:
+    async with session.post(
+        ANTHROPIC_URL, json=payload, headers=headers, timeout=timeout
+    ) as resp:
         if resp.status != 200:
             body = _redact((await resp.text())[:300], api_key)
             log.warning("provider=anthropic status=%s body=%s", resp.status, body)
@@ -170,7 +220,9 @@ async def _stream_anthropic(session, model, api_key, messages, timeout):
         async for line in _lines(resp):
             for kind, val in parser.feed(line):
                 if kind == "error":
-                    raise GatewayError("The provider reported an error while answering.")
+                    raise GatewayError(
+                        "The provider reported an error while answering."
+                    )
                 if kind in ("delta", "usage"):
                     yield kind, val
 
@@ -185,7 +237,9 @@ async def complete(session, provider: str, model: str, api_key: str, messages: l
             usage = val
     return "".join(parts), usage
 
+
 # --- Centralized Provider Resolution ---
+
 
 async def _get_user_provider_async(user_id: int):
     """Async version that uses db.fetchone()."""
@@ -197,25 +251,27 @@ async def _get_user_provider_async(user_id: int):
         return row["provider"], row["model"]
     return None, None
 
+
 async def resolve_provider(user_id: int, guild_id: int | None = None):
     """
     Resolve which AI provider/model to use.
-    
+
     Priority:
     1. If user has valid personal provider configuration → use personal
     2. If user has never configured personal provider → use global OpenRouter free
     3. If neither configured → return (None, None)
-    
+
     Important: A configured user's failed/invalid personal key must NOT
     silently fall back to the global key. Personal provider selection must
     continue working. All AI features must use this resolver.
     """
     personal_provider, personal_model = await _get_user_provider_async(user_id)
-    
+
     if personal_provider and personal_model:
         # User has personal config - use it
         return personal_provider, personal_model
-    
+
     # No personal config - use global OpenRouter free
     from . import config as cfg
+
     return cfg.OPENROUTER_DEFAULT_PROVIDER, cfg.OPENROUTER_DEFAULT_MODEL

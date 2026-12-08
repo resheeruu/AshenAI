@@ -38,13 +38,16 @@ Source: see `tasks/plan.md` and the Obsidian note `ashenai-v2-source-study.md`.
       **Files:** `core/starter.py`, `core/routing.py`, `core/config.py`, tests.
       **Scope:** M.
 
-### Task 3: Wire optional starter route
+### Task 3: Wire optional starter route — DONE (off by default)
 
 **Description:** Add the starter route into `/chat` behind the kill switch, with consent, caps, circuit breaker, and "Add my own key" fallback; leave disabled.
-**Acceptance criteria:** BYOK path unchanged; no starter messages when disabled.
-**Verification:** Python suite; Wispbyte deploy check.
-**Dependencies:** Task 2.
-**Scope:** M.
+**Acceptance criteria:**
+
+- [x] BYOK path unchanged; no starter messages when disabled.
+- [x] Consent view + `/starter` + `/mode` commands added; caps and shorter history applied on the starter route.
+      **Verification:** Python suite 154/154; Wispbyte deploy check.
+      **Dependencies:** Task 2.
+      **Scope:** M.
 
 ## Checkpoint: Phase 2
 

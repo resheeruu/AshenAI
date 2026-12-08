@@ -22,6 +22,7 @@ from core import (
     limits,
     models,
     personalities,
+    starter,
     vault,
 )
 
@@ -286,6 +287,30 @@ class OpenRouterPicker(discord.ui.View):
 
 
 # ---------------- /feedback ----------------
+
+
+class StarterView(discord.ui.View):
+    """Consent / fallback buttons for the disabled-by-default starter route."""
+
+    def __init__(self, bot):
+        super().__init__(timeout=180)
+        self.bot = bot
+
+    @discord.ui.button(
+        label="Continue with starter", style=discord.ButtonStyle.primary, emoji="✅"
+    )
+    async def consent(self, interaction: discord.Interaction, _button):
+        await starter.set_consent(interaction.user.id)
+        await interaction.response.send_message(
+            "Starter enabled for you. You can now use `/chat` with the daily allowance.",
+            ephemeral=True,
+        )
+
+    @discord.ui.button(
+        label="Use my own key", style=discord.ButtonStyle.secondary, emoji="🔑"
+    )
+    async def own_key(self, interaction: discord.Interaction, _button):
+        await interaction.response.send_modal(SetupModal(self.bot, "openrouter"))
 
 
 class FeedbackModal(discord.ui.Modal):
@@ -1219,6 +1244,56 @@ class AshenCog(commands.Cog):
             ),
         )
         await interaction.response.send_message(embed=e, ephemeral=True)
+
+    # ----- starter allowance (disabled by default) -----
+
+    @app_commands.command(
+        name="starter", description="Check your daily starter allowance"
+    )
+    async def starter_cmd(self, interaction: discord.Interaction):
+        s = await starter.status(interaction.user.id)
+        embed = discord.Embed(title="Starter allowance", color=EMBER)
+        if not s["enabled"]:
+            embed.description = (
+                "The starter is currently **off**. Use `/setup` with your own API key, "
+                "or the shared global free option, to keep chatting."
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            return
+        embed.description = (
+            f"**{s['user_left']} of {s['user_limit']}** starter messages left today.\n"
+            f"Shared capacity: **{s['global_left']}/{s['global_limit']}** left.\n"
+            "Resets at 00:00 UTC. Starter messages go to services chosen by the bot owner — "
+            "do not share private information."
+        )
+        if s["consent"]:
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+        else:
+            await interaction.response.send_message(
+                embed=embed, ephemeral=True, view=StarterView(self.bot)
+            )
+
+    @app_commands.command(
+        name="mode", description="See whether you use starter or your own key"
+    )
+    async def mode_cmd(self, interaction: discord.Interaction):
+        s = await starter.status(interaction.user.id)
+        mode = (
+            "starter allowance"
+            if (s["enabled"] and s["consent"])
+            else "your own key / global free"
+        )
+        embed = discord.Embed(
+            title="AshenAI mode",
+            color=EMBER,
+            description=(
+                f"Your current route: **{mode}**.\n"
+                "Use the buttons below to accept the starter terms or add your own key."
+            ),
+        )
+        await interaction.response.send_message(
+            embed=embed, ephemeral=True, view=StarterView(self.bot)
+        )
 
     # ----- context menus -----
 
