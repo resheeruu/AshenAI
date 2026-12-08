@@ -65,7 +65,7 @@ def _provider_emoji(provider: str):
 
 def _failure_hint(status: int | None, provider: str | None) -> str:
     """Concise next step for the most common recent failure status."""
-    who = provider or "The provider"
+    who = provider_branding.provider_label(provider) if provider else "The provider"
     if status == 503:
         return f"{who} is overloaded (503). Try `/model` for a free model or wait a moment."
     if status == 429:
@@ -250,13 +250,14 @@ class ProviderPicker(discord.ui.View):
                 (f"openrouter_oauth:{interaction.user.id}",),
             )
             await interaction.followup.send(
-                "How do you want to connect **openrouter**?",
+                "How do you want to connect "
+                f"**{provider_branding.provider_label('openrouter')}**?",
                 view=OpenRouterPicker(self.bot, connected=bool(row)),
                 ephemeral=True,
             )
             return
         await interaction.response.send_message(
-            f"Choose a model for **{provider}**. "
+            f"Choose a model for **{provider_branding.provider_label(provider)}**. "
             "You can edit it in the next window if needed.",
             view=SetupModelSelectView(self.bot, provider, interaction.user.id),
             ephemeral=True,
@@ -300,7 +301,8 @@ class OpenRouterPicker(discord.ui.View):
 
     async def on_paste_key(self, interaction: discord.Interaction):
         await interaction.response.send_message(
-            "Choose a model for **openrouter**. "
+            "Choose a model for "
+            f"**{provider_branding.provider_label('openrouter')}**. "
             "You can edit it in the next window if needed.",
             view=SetupModelSelectView(self.bot, "openrouter", interaction.user.id),
             ephemeral=True,
@@ -432,7 +434,8 @@ class StarterView(discord.ui.View):
     )
     async def own_key(self, interaction: discord.Interaction, _button):
         await interaction.response.send_message(
-            "Choose a model for **openrouter**. "
+            "Choose a model for "
+            f"**{provider_branding.provider_label('openrouter')}**. "
             "You can edit it in the next window if needed.",
             view=SetupModelSelectView(self.bot, "openrouter", interaction.user.id),
             ephemeral=True,
@@ -688,9 +691,10 @@ class AshenCog(commands.Cog):
             effective_provider = "openrouter"
             effective_model = "openrouter/free"
             extra = (
-                f"No free model is available on **{chosen}**, so **openrouter/free** "
-                "is your default. Run `/setup` to add a key for that provider "
-                "or connect OpenRouter OAuth."
+                "No free model is available on "
+                f"**{provider_branding.provider_label(chosen)}**, so "
+                "**openrouter/free** is your default. Run `/setup` to add a key "
+                "for that provider or connect OpenRouter OAuth."
             )
 
         await db.execute(
@@ -802,10 +806,11 @@ class AshenCog(commands.Cog):
             "DELETE FROM user_keys WHERE user_id=? AND provider=?",
             (interaction.user.id, provider.value),
         )
+        label = provider_branding.provider_label(provider.value)
         msg = (
-            f"🗑️ Your **{provider.value}** key was deleted."
+            f"🗑️ Your **{label}** key was deleted."
             if n
-            else f"You had no **{provider.value}** key saved."
+            else f"You had no **{label}** key saved."
         )
         await interaction.response.send_message(msg, ephemeral=True)
 
@@ -1126,12 +1131,16 @@ class AshenCog(commands.Cog):
         )
         embeds = [
             discord.Embed(
-                title=f"{a['provider']}/{a['model']}"[:250],
+                title=f"{provider_branding.provider_label(a['provider'])} / {a['model']}"[
+                    :250
+                ],
                 description=ta[:2800],
                 color=EMBER,
             ),
             discord.Embed(
-                title=f"{prov_b}/{other_model.strip()}"[:250],
+                title=f"{provider_branding.provider_label(prov_b)} / {other_model.strip()}"[
+                    :250
+                ],
                 description=tb[:2800],
                 color=0x495057,
             ),
@@ -1518,7 +1527,9 @@ class AshenCog(commands.Cog):
             top_provider = top_failure["provider"] if top_failure else None
             hint = _failure_hint(top_status, top_provider)
             detail = (
-                f" Top failure: HTTP {top_status} on {top_provider}."
+                " Top failure: HTTP "
+                f"{top_status} on "
+                f"{provider_branding.provider_label(top_provider) if top_provider else 'unknown'}."
                 if top_status
                 else ""
             )
@@ -1818,18 +1829,7 @@ class ModelSelectorView(discord.ui.View):
         self.options = self._build_options()
 
     def _provider_emoji(self, provider):
-        emojis = {
-            "openai": "🟢",
-            "anthropic": "🟣",
-            "google": "🔴",
-            "meta": "🟡",
-            "deepseek": "🟦",
-            "qwen": "🟪",
-            "mistral": "🟤",
-            "xai": "⚪",
-            "cohere": "🟧",
-        }
-        return emojis.get(provider.lower(), "🔘")
+        return _provider_emoji(provider.lower())
 
     def _model_desc(self, provider, m_id):
         descs = {
@@ -1852,15 +1852,13 @@ class ModelSelectorView(discord.ui.View):
         all_models = all_models[: self.per_page]
         options = []
         for provider, m_id in all_models:
-            is_free = m_id == "openrouter/free"
-            emoji = "🆓" if is_free else "💰"
-            pe = self._provider_emoji(provider)
-            label = f"{pe} {provider} {m_id}"
+            label = f"{provider} {m_id}"
             value = m_id
             options.append(
                 discord.SelectOption(
                     label=label[:90],
                     value=value,
+                    emoji=self._provider_emoji(provider),
                     description=self._model_desc(provider, m_id)[:50],
                     default=m_id == self.current_model,
                 )

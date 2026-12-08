@@ -9,6 +9,59 @@ from unittest.mock import AsyncMock, patch
 from core import config
 
 
+class CompareProviderLabelTests(unittest.TestCase):
+    def test_compare_titles_use_provider_labels(self):
+        from bot.commands import AshenCog
+
+        async def fake_complete(session, provider, model, key, messages):
+            return f"answer from {provider}", None
+
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            channel_id=5,
+            response=SimpleNamespace(defer=AsyncMock(), send_message=send),
+            followup=SimpleNamespace(send=send),
+        )
+        cog = object.__new__(AshenCog)
+        cog.bot = SimpleNamespace(sem=asyncio.Semaphore(1), http_session=object())
+        cog.allowed_here = AsyncMock(return_value=True)
+        setup = {"provider": "openai", "model": "gpt-4o", "key": "k", "system": ""}
+        with (
+            patch("bot.commands.chat.load_setup", AsyncMock(return_value=setup)),
+            patch("bot.commands.chat.load_key", AsyncMock(return_value="k")),
+            patch("bot.commands.limits.check", AsyncMock(return_value=None)),
+            patch("bot.commands.limits.today", AsyncMock(return_value=(0, 0))),
+            patch(
+                "bot.commands.gateway.complete", AsyncMock(side_effect=fake_complete)
+            ),
+            patch("bot.commands.chat.record_usage", AsyncMock()),
+            patch(
+                "bot.commands.provider_branding.provider_label",
+                side_effect=lambda p: f"LOGO {p}",
+            ),
+        ):
+            asyncio.run(
+                AshenCog.compare_cmd.callback(
+                    cog,
+                    interaction,
+                    "question",
+                    other_model="claude-sonnet-4-5",
+                    other_provider=SimpleNamespace(value="anthropic"),
+                )
+            )
+
+        kw = send.await_args.kwargs
+        titles = [e.title for e in kw["embeds"]]
+        self.assertIn("LOGO openai", titles[0])
+        self.assertIn("LOGO anthropic", titles[1])
+
+    def test_compare_cmd_exists(self):
+        from bot.commands import AshenCog
+
+        self.assertTrue(hasattr(AshenCog, "compare_cmd"))
+
+
 class HelpStatusTests(unittest.TestCase):
     def test_help_uses_clean_embed_fields(self):
         from bot.commands import AshenCog

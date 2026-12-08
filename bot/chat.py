@@ -93,7 +93,10 @@ async def load_key(user_id: int, provider: str) -> str:
         (user_id, provider),
     )
     if not row:
-        raise UserError(f"No API key saved for **{provider}**. Run `/setup`.")
+        raise UserError(
+            f"No API key saved for **{provider_branding.provider_label(provider)}**. "
+            "Run `/setup`."
+        )
     try:
         return vault.decrypt(row["ciphertext"], row["nonce"], user_id, provider)
     except Exception:
@@ -933,7 +936,9 @@ class RateUpBtn(
             return
         provider, model = got
         await interaction.response.send_message(
-            f"👍 Rated **{provider}/{model}** — see it in `/usage`.", ephemeral=True
+            f"👍 Rated **{provider_branding.provider_label(provider)} / {model}** — "
+            "see it in `/usage`.",
+            ephemeral=True,
         )
 
 
@@ -967,7 +972,9 @@ class RateDownBtn(
             return
         provider, model = got
         await interaction.response.send_message(
-            f"👎 Rated **{provider}/{model}** — see it in `/usage`.", ephemeral=True
+            f"👎 Rated **{provider_branding.provider_label(provider)} / {model}** — "
+            "see it in `/usage`.",
+            ephemeral=True,
         )
 
 
