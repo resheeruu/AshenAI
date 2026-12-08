@@ -333,5 +333,70 @@ class TriviaExpiryTests(unittest.TestCase):
         self.assertIn("expired", send_message.await_args.args[0])
 
 
+class QuizFlowTests(unittest.TestCase):
+    def _view(self, **overrides):
+        from bot.quiz_cog import QuizView
+
+        kwargs = dict(
+            topic="math",
+            system="sys",
+            setup={"provider": "groq", "model": "llama-3.1-8b-instant", "key": "k"},
+            bot=SimpleNamespace(sem=asyncio.Semaphore(1), http_session=object()),
+            user_id=42,
+            index=1,
+            total=3,
+            score=0,
+            previous_questions=[],
+        )
+        kwargs.update(overrides)
+        return QuizView(1, "ABCD", **kwargs)
+
+    def _interaction(self, correct_next=None):
+        send_message = AsyncMock()
+        edit = AsyncMock()
+        message = SimpleNamespace(content="question one", edit=edit, delete=AsyncMock())
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(send_message=send_message),
+            message=message,
+        )
+        return interaction, send_message, message
+
+    def test_answer_advances_to_next_question(self):
+        view = self._view(question_text="q1")
+        interaction, send_message, message = self._interaction()
+        raw = '{"question":"q2?","options":["a","b","c","d"],"correct":2}'
+        with (
+            patch("bot.quiz_cog.gateway.complete", AsyncMock(return_value=(raw, None))),
+            patch("bot.quiz_cog.chat.record_usage", AsyncMock()),
+        ):
+            asyncio.run(view._answer(interaction, 1))
+
+        self.assertIn("Correct", send_message.await_args.args[0])
+        edited_content = message.edit.await_args.kwargs["content"]
+        self.assertIn("Question 2 of 3", edited_content)
+        next_view = message.edit.await_args.kwargs["view"]
+        self.assertEqual(next_view.correct_idx, 2)
+        self.assertEqual(next_view.score, 1)
+
+    def test_final_answer_shows_score_and_schedules_cleanup(self):
+        view = self._view(index=3, total=3, score=2, question_text="q3")
+        interaction, _, message = self._interaction()
+        with patch.object(view, "_schedule_delete") as schedule:
+            asyncio.run(view._answer(interaction, 1))
+
+        edited = message.edit.await_args.kwargs["content"]
+        self.assertIn("Quiz complete", edited)
+        self.assertIn("Score 3/3", edited)
+        schedule.assert_called_once()
+
+    def test_timeout_deletes_unanswered_prompt(self):
+        view = self._view()
+        message = SimpleNamespace(delete=AsyncMock())
+        view.message = message
+        asyncio.run(view.on_timeout())
+        message.delete.assert_awaited_once()
+
+
 if __name__ == "__main__":
     unittest.main()

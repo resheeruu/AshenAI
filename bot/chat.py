@@ -8,7 +8,17 @@ import time
 import aiohttp
 import discord
 
-from core import config, db, gateway, history, limits, personalities, splitter, vault
+from core import (
+    config,
+    db,
+    gateway,
+    history,
+    limits,
+    personalities,
+    provider_branding,
+    splitter,
+    vault,
+)
 
 log = logging.getLogger("ashen.chat")
 
@@ -346,7 +356,13 @@ async def load_setup(user_id: int) -> dict:
 
 
 async def record_usage(
-    user_id, provider, model, usage, status: str, latency_ms=None
+    user_id,
+    provider,
+    model,
+    usage,
+    status: str,
+    latency_ms=None,
+    error_status: int | None = None,
 ) -> None:
     # Determine request source based on provider/model for billing isolation
     if provider == "starter":
@@ -360,8 +376,8 @@ async def record_usage(
 
     inp, out = usage if usage else (None, None)
     await db.execute(
-        "INSERT INTO usage(user_id, provider, model, input_tokens, output_tokens, status, latency_ms, request_source, created_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO usage(user_id, provider, model, input_tokens, output_tokens, status, latency_ms, request_source, created_at, error_status) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?)",
         (
             user_id,
             provider,
@@ -372,6 +388,7 @@ async def record_usage(
             latency_ms,
             request_source,
             int(time.time()),
+            error_status,
         ),
     )
 
@@ -595,7 +612,7 @@ async def _answer(
 
     if thinking is None:
         thinking = await send("💭 Thinking…")
-    footer = f"\n-# {provider}/{model}"
+    footer = f"\n-# {provider_branding.provider_label(provider)} / {model}"
     if has_lore:
         footer += "\n-# 📜 this server has custom instructions"
     warning = await limits.warning(user_id)
@@ -620,6 +637,7 @@ async def _answer(
             None,
             "failed",
             int((time.monotonic() - t0) * 1000),
+            error_status=e.status,
         )
         # Whole provider exhausted (no credit / quota / overloaded): switch
         # to the OpenRouter free route and retry once with the same prompt.
@@ -647,7 +665,14 @@ async def _answer(
             except gateway.GatewayError as fb_error:
                 if added_user:
                     await history.pop_last(user_id, scope, "user")
-                await record_usage(user_id, fb_provider, fb_model, None, "failed")
+                await record_usage(
+                    user_id,
+                    fb_provider,
+                    fb_model,
+                    None,
+                    "failed",
+                    error_status=fb_error.status,
+                )
                 await report_gateway_error(send, thinking, fb_error.user_message)
                 return
             provider, model, key = fb_provider, fb_model, fb_key
@@ -706,9 +731,16 @@ async def simple_reply(bot, user_id, scope, user_text, system) -> str:
             text, usage = await gateway.complete(
                 bot.http_session, setup["provider"], setup["model"], setup["key"], msgs
             )
-    except gateway.GatewayError:
+    except gateway.GatewayError as e:
         await history.pop_last(user_id, scope, "user")
-        await record_usage(user_id, setup["provider"], setup["model"], None, "failed")
+        await record_usage(
+            user_id,
+            setup["provider"],
+            setup["model"],
+            None,
+            "failed",
+            error_status=e.status,
+        )
         raise
     text = text.strip() or "…"
     await history.add(user_id, scope, "assistant", text)

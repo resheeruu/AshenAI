@@ -1,6 +1,7 @@
 """C3: Study quizzes - /quiz topic count makes multiple-choice questions with A-D buttons,
 scores answers and explains mistakes. Later: flashcards with spaced repetition reminders (C5)."""
 
+import asyncio
 import json
 import logging
 import re
@@ -19,13 +20,66 @@ from core.trivia import parse_question, PROMPT as TRIAL_PROMPT
 log = logging.getLogger("ashen.quiz")
 
 
-def _make_quiz_prompt(topic: str) -> str:
-    return (
+def _make_quiz_prompt(topic: str, previous_questions: tuple[str, ...] = ()) -> str:
+    prompt = (
         f'Create one multiple-choice quiz question about "{topic}". '
         "Reply with ONLY a JSON object, no markdown fence, in this exact shape:\n"
         '{"question": "...", "options": ["...", "...", "...", "..."], "correct": 0}\n'
         "where correct is the 0-based index of the right option. G-rated, general knowledge."
     )
+    if previous_questions:
+        joined = "; ".join(previous_questions)
+        prompt += f" Do not repeat these questions: {joined}"
+    return prompt
+
+
+def _format_question(topic: str, question: dict, index: int, total: int) -> str:
+    letters = "ABCD"
+    lines = [
+        f"❓ **Quiz: {topic}** (question {index} of {total})",
+        "",
+        f"**{question['question']}**",
+        "",
+    ]
+    for i, opt in enumerate(question["options"]):
+        lines.append(f"**{letters[i]})** {opt}")
+    lines += ["", f"• Use A/B/C/D to answer • Question {index} of {total}"]
+    return "\n".join(lines)
+
+
+async def _generate_question(
+    bot, user_id: int, setup: dict, system: str, topic: str, previous_questions=()
+):
+    """Generate one parsed question, recording usage/failure with status."""
+    try:
+        async with bot.sem:
+            raw, usage = await gateway.complete(
+                bot.http_session,
+                setup["provider"],
+                setup["model"],
+                setup["key"],
+                [
+                    {"role": "system", "content": system},
+                    {
+                        "role": "user",
+                        "content": _make_quiz_prompt(topic, tuple(previous_questions)),
+                    },
+                ],
+            )
+    except gateway.GatewayError as e:
+        await chat.record_usage(
+            user_id,
+            setup["provider"],
+            setup["model"],
+            None,
+            "failed",
+            error_status=e.status,
+        )
+        raise
+    await chat.record_usage(
+        user_id, setup["provider"], setup["model"], usage, "success"
+    )
+    return parse_question(raw)
 
 
 class QuizCog(commands.Cog):
@@ -58,52 +112,85 @@ class QuizCog(commands.Cog):
         system, _ = await chat.build_system(
             self.bot, uid, scope_for(interaction.channel_id), setup
         )
-        async with self.bot.sem:
-            raw, usage = await gateway.complete(
-                self.bot.http_session,
-                setup["provider"],
-                setup["model"],
-                setup["key"],
-                [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": _make_quiz_prompt(topic)},
-                ],
-            )
-        await chat.record_usage(
-            uid, setup["provider"], setup["model"], usage, "success"
-        )
-        # Parse the question defensively
-        q = parse_question(raw)
+        total = max(1, min(5, count))
+        try:
+            q = await _generate_question(self.bot, uid, setup, system, topic)
+        except gateway.GatewayError as e:
+            await interaction.followup.send(f"❌ {e.user_message}", ephemeral=True)
+            return
         if not q:
             await interaction.followup.send(
                 "❌ The model did not return a usable quiz question.", ephemeral=True
             )
             return
-        question = q["question"]
-        options = q["options"]
-        correct = q["correct"]
-        letters = "ABCD"
-        # Build the interactive view
-        view = QuizView(correct, letters)
-        lines = [f"❓ **Quiz: {topic}** (question {count})", "", f"**{question}**", ""]
-        for i, opt in enumerate(options):
-            lines.append(f"**{letters[i]})** {opt}")
-        lines += [
-            "",
-            f"• Use {letters[0]}/{letters[1]}/{letters[2]}/{letters[3]} to answer• Question {count} of {count}",
-        ]
-        await interaction.followup.send("\n".join(lines), view=view, ephemeral=True)
+        view = QuizView(
+            q["correct"],
+            topic=topic,
+            system=system,
+            setup=setup,
+            bot=self.bot,
+            user_id=uid,
+            question_text=q["question"],
+            index=1,
+            total=total,
+        )
+        await interaction.followup.send(
+            _format_question(topic, q, 1, total), view=view, ephemeral=True
+        )
 
 
 class QuizView(discord.ui.View):
     """A-D button view for quiz answers."""
 
-    def __init__(self, correct_idx: int, letters: str = "ABCD"):
+    def __init__(
+        self,
+        correct_idx: int,
+        letters: str = "ABCD",
+        *,
+        topic: str = "",
+        system: str = "",
+        setup: dict | None = None,
+        bot=None,
+        user_id: int = 0,
+        question_text: str = "",
+        index: int = 1,
+        total: int = 1,
+        score: int = 0,
+        previous_questions: list[str] | None = None,
+    ):
         """__init__ command."""
-        super().__init__(timeout=120)
+        super().__init__(timeout=300)
         self.correct_idx = correct_idx
         self.letters = letters
         self.answered = False
+        self.topic = topic
+        self.system = system
+        self.setup = setup or {}
+        self.bot = bot
+        self.user_id = user_id
+        self.question_text = question_text
+        self.index = index
+        self.total = total
+        self.score = score
+        self.previous_questions = list(previous_questions or [])
+
+    async def on_timeout(self) -> None:
+        message = getattr(self, "message", None)
+        if message is not None:
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                pass
+
+    def _schedule_delete(self, message, delay: float = 30) -> None:
+        async def _delete_later():
+            await asyncio.sleep(delay)
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                pass
+
+        asyncio.create_task(_delete_later())
 
     @discord.ui.button(label="A", style=discord.ButtonStyle.secondary)
     async def option_a(
@@ -133,7 +220,9 @@ class QuizView(discord.ui.View):
         if self.answered:
             return
         self.answered = True
-        if idx == self.correct_idx:
+        is_correct = idx == self.correct_idx
+        if is_correct:
+            self.score += 1
             await interaction.response.send_message(
                 f"✅ **Correct!** The answer was {self.letters[self.correct_idx]}.",
                 ephemeral=True,
@@ -143,11 +232,77 @@ class QuizView(discord.ui.View):
                 f"❌ **Wrong!** The correct answer was {self.letters[self.correct_idx]}.",
                 ephemeral=True,
             )
-        # Disable all buttons
-        for child in self.children:
-            child.disabled = True
+
+        if self.index >= self.total:
+            for child in self.children:
+                child.disabled = True
+            content = (interaction.message.content or "") + (
+                f"\n\n🏁 Quiz complete! Score {self.score}/{self.total}."
+            )
+            try:
+                await interaction.message.edit(content=content, view=self)
+            except discord.HTTPException:
+                pass
+            self._schedule_delete(interaction.message, 30)
+            self.stop()
+            return
+
         try:
-            await interaction.message.edit(view=self)
+            q = await _generate_question(
+                self.bot,
+                self.user_id,
+                self.setup,
+                self.system,
+                self.topic,
+                self.previous_questions + [self.question_text],
+            )
+        except gateway.GatewayError as e:
+            for child in self.children:
+                child.disabled = True
+            try:
+                await interaction.message.edit(
+                    content=(interaction.message.content or "")
+                    + f"\n\n❌ Couldn't load the next question: {e.user_message}",
+                    view=self,
+                )
+            except discord.HTTPException:
+                pass
+            self.stop()
+            return
+        if not q:
+            for child in self.children:
+                child.disabled = True
+            try:
+                await interaction.message.edit(
+                    content=(interaction.message.content or "")
+                    + "\n\n❌ The model did not return a usable next question.",
+                    view=self,
+                )
+            except discord.HTTPException:
+                pass
+            self.stop()
+            return
+
+        next_view = QuizView(
+            q["correct"],
+            self.letters,
+            topic=self.topic,
+            system=self.system,
+            setup=self.setup,
+            bot=self.bot,
+            user_id=self.user_id,
+            question_text=q["question"],
+            index=self.index + 1,
+            total=self.total,
+            score=self.score,
+            previous_questions=self.previous_questions + [self.question_text],
+        )
+        self.stop()
+        try:
+            await interaction.message.edit(
+                content=_format_question(self.topic, q, self.index + 1, self.total),
+                view=next_view,
+            )
         except discord.HTTPException:
             pass
 

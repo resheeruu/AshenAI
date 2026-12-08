@@ -397,6 +397,20 @@ class SetupModelListTests(unittest.TestCase):
         self.assertEqual(emoji.id, 987654321)
         self.assertEqual(emoji.name, "openai")
 
+    def test_provider_label_uses_custom_id_then_fallback_icon(self):
+        from core import provider_branding
+
+        self.assertTrue(provider_branding.provider_label("gemini").startswith("✨ "))
+        original = provider_branding.PROVIDER_BRANDING["openai"]["emoji_id"]
+        provider_branding.PROVIDER_BRANDING["openai"]["emoji_id"] = 123456789
+        try:
+            self.assertEqual(
+                provider_branding.provider_label("openai"),
+                "<:openai:123456789> openai",
+            )
+        finally:
+            provider_branding.PROVIDER_BRANDING["openai"]["emoji_id"] = original
+
     def test_setup_command_defers_before_recording_event(self):
         from bot.commands import AshenCog
 

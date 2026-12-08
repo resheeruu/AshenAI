@@ -31,6 +31,7 @@ class UsageMigrationTests(unittest.TestCase):
                         for r in db._conn.execute("PRAGMA table_info(usage)").fetchall()
                     ]
                     self.assertIn("request_source", cols)
+                    self.assertIn("error_status", cols)
                     default = db._conn.execute(
                         "SELECT request_source FROM usage LIMIT 1"
                     ).fetchone()

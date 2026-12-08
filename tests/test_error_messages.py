@@ -3,7 +3,7 @@
 import asyncio
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from bot import chat
 from core import gateway
@@ -50,3 +50,19 @@ class PrivateGatewayErrorTests(unittest.TestCase):
         thinking.edit.assert_awaited_once()
         self.assertIn("Model not found.", thinking.edit.await_args.kwargs["content"])
         thinking.delete.assert_not_awaited()
+
+    def test_record_usage_stores_error_status(self):
+        with patch.object(chat.db, "execute", AsyncMock()) as execute:
+            asyncio.run(
+                chat.record_usage(
+                    42,
+                    "gemini",
+                    "gemini-2.0-flash-lite",
+                    None,
+                    "failed",
+                    error_status=503,
+                )
+            )
+        sql, params = execute.await_args.args
+        self.assertIn("error_status", sql)
+        self.assertEqual(params[-1], 503)

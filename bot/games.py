@@ -283,7 +283,9 @@ class GamesCog(commands.Cog):
                 await chat.record_usage(uid, provider, model, usage, "success")
                 return True, text.strip() or "(empty reply)"
             except gateway.GatewayError as e:
-                await chat.record_usage(uid, provider, model, None, "failed")
+                await chat.record_usage(
+                    uid, provider, model, None, "failed", error_status=e.status
+                )
                 return False, e.user_message
 
         (ok_a, text_a), (ok_b, text_b) = await asyncio.gather(

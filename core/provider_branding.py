@@ -13,6 +13,9 @@ Structure per provider:
     description: str - Provider description
 """
 
+import json
+from pathlib import Path
+
 PROVIDER_BRANDING = {
     "openai": {
         "name": "OpenAI",
@@ -109,15 +112,18 @@ PROVIDER_BRANDING = {
 
 def get_provider_info(provider: str) -> dict:
     """Get branding information for a provider."""
-    return PROVIDER_BRANDING.get(provider.lower(), {
-        "name": provider.title(),
-        "emoji": "⚪",
-        "emoji_id": None,
-        "primary_color": "unknown",
-        "logo_url": None,
-        "fallback_emoji": "⚪",
-        "description": "Unknown provider",
-    })
+    return PROVIDER_BRANDING.get(
+        provider.lower(),
+        {
+            "name": provider.title(),
+            "emoji": "⚪",
+            "emoji_id": None,
+            "primary_color": "unknown",
+            "logo_url": None,
+            "fallback_emoji": "⚪",
+            "description": "Unknown provider",
+        },
+    )
 
 
 # Mapping of emoji names to Unicode characters for backward compatibility
@@ -137,4 +143,41 @@ EMOJI_FALLBACK_MAP = {
 def get_emoji_for_provider(provider: str) -> str:
     """Get the Unicode emoji for a provider, using fallback if needed."""
     info = get_provider_info(provider)
-    return info.get('emoji', '⚪')
+    return info.get("emoji", "⚪")
+
+
+# Visible fallback icons for gateway providers without a custom emoji ID yet.
+PROVIDER_FALLBACK_EMOJI = {
+    "openai": "🟢",
+    "anthropic": "✳️",
+    "groq": "⚡",
+    "deepseek": "🐋",
+    "openrouter": "🔀",
+    "mistral": "🌬️",
+    "together": "🤝",
+    "cerebras": "🧠",
+    "gemini": "✨",
+}
+
+
+def load_runtime_emojis(path: str | Path = "provider_emojis.json") -> dict[str, str]:
+    """Emoji IDs created at runtime by the bot's startup sync (if any)."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): str(v) for k, v in data.items() if v}
+
+
+def provider_label(provider: str) -> str:
+    """Display label with the provider's custom emoji ID or fallback icon."""
+    if not provider:
+        return "unknown"
+    info = get_provider_info(provider)
+    emoji_id = info.get("emoji_id") or load_runtime_emojis().get(provider)
+    if emoji_id:
+        return f"<:{provider}:{emoji_id}> {provider}"
+    icon = PROVIDER_FALLBACK_EMOJI.get(provider) or info.get("emoji", "⚪")
+    return f"{icon} {provider}"

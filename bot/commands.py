@@ -36,17 +36,7 @@ EMBER = 0xE8590C
 PROVIDER_CHOICES = [app_commands.Choice(name=p, value=p) for p in gateway.PROVIDERS]
 
 
-_PROVIDER_FALLBACK_EMOJI = {
-    "openai": "🟢",
-    "anthropic": "✳️",
-    "groq": "⚡",
-    "deepseek": "🐋",
-    "openrouter": "🔀",
-    "mistral": "🌬️",
-    "together": "🤝",
-    "cerebras": "🧠",
-    "gemini": "✨",
-}
+_PROVIDER_FALLBACK_EMOJI = provider_branding.PROVIDER_FALLBACK_EMOJI
 
 
 _RUNTIME_EMOJI_FILE = Path("provider_emojis.json")
@@ -55,13 +45,7 @@ _EMOJI_ASSET_VERSION = "v2-square-white"
 
 def _load_runtime_provider_emojis() -> dict[str, str]:
     """Emoji IDs created at runtime by _sync_provider_emojis (if any)."""
-    try:
-        data = json.loads(_RUNTIME_EMOJI_FILE.read_text())
-    except Exception:
-        return {}
-    if not isinstance(data, dict):
-        return {}
-    return {str(k): str(v) for k, v in data.items() if v}
+    return provider_branding.load_runtime_emojis(_RUNTIME_EMOJI_FILE)
 
 
 def _provider_emoji(provider: str):
@@ -77,6 +61,24 @@ def _provider_emoji(provider: str):
     if emoji_id:
         return discord.PartialEmoji(name=provider, id=int(emoji_id))
     return _PROVIDER_FALLBACK_EMOJI.get(provider)
+
+
+def _failure_hint(status: int | None, provider: str | None) -> str:
+    """Concise next step for the most common recent failure status."""
+    who = provider or "The provider"
+    if status == 503:
+        return f"{who} is overloaded (503). Try `/model` for a free model or wait a moment."
+    if status == 429:
+        return f"{who} rate limit/quota (429). Switch to a free model with `/model`."
+    if status == 402:
+        return f"{who} has no credit (402). Switch to a free model with `/model`."
+    if status in (401, 403):
+        return "Your API key was rejected. Run `/setup` to reconnect it."
+    if status == 404:
+        return "That model was not found. Pick another with `/model`."
+    if status in (502, 504):
+        return f"The {who} gateway is unavailable ({status}). Try again shortly."
+    return "Check your key with `/setup` and your model with `/model`."
 
 
 PERSONA_CHOICES = [
@@ -149,7 +151,7 @@ class SetupModal(discord.ui.Modal):
         await chat.record_usage(uid, provider, model, usage, "success")
         await insights.record_event(uid, "setup_completed")
         await interaction.followup.send(
-            f"✅ Key tested and saved (encrypted). You're set to **{provider}/{model}**.\n"
+            f"✅ Key tested and saved (encrypted). You're set to **{provider_branding.provider_label(provider)} / {model}**.\n"
             "The test used a few tokens on your provider account. Try `/chat` now.",
             ephemeral=True,
         )
@@ -697,7 +699,8 @@ class AshenCog(commands.Cog):
             (uid, effective_provider, effective_model, int(time.time())),
         )
         await interaction.response.send_message(
-            f"Provider set to **{effective_provider}**. {extra}", ephemeral=True
+            f"Provider set to **{provider_branding.provider_label(effective_provider)}**. {extra}",
+            ephemeral=True,
         )
 
     @app_commands.command(name="model", description="View or set your current model")
@@ -723,7 +726,7 @@ class AshenCog(commands.Cog):
                     if oauth_key:
                         provider, model = "openrouter", "openrouter/free"
                 await interaction.followup.send(
-                    f"Current provider: {provider}\nCurrent model: {model}",
+                    f"Current provider: {provider_branding.provider_label(provider)}\nCurrent model: {model}",
                     ephemeral=True,
                 )
                 return
@@ -756,7 +759,8 @@ class AshenCog(commands.Cog):
                 (interaction.user.id, clean, int(time.time())),
             )
             await interaction.followup.send(
-                f"Model set to **{clean}**.{note}", ephemeral=True
+                f"Model set to **{clean}** on {provider_branding.provider_label(provider) if provider else 'your provider'}.{note}",
+                ephemeral=True,
             )
         except Exception as exc:  # noqa: BLE001 - user-facing lookup failure
             log.warning(
@@ -1111,7 +1115,9 @@ class AshenCog(commands.Cog):
                 await chat.record_usage(uid, provider, model, usage, "success")
                 return text.strip() or "(empty reply)"
             except gateway.GatewayError as e:
-                await chat.record_usage(uid, provider, model, None, "failed")
+                await chat.record_usage(
+                    uid, provider, model, None, "failed", error_status=e.status
+                )
                 return f"❌ {e.user_message}"
 
         ta, tb = await asyncio.gather(
@@ -1456,6 +1462,7 @@ class AshenCog(commands.Cog):
         name="status", description="Is the bot and the gateway healthy?"
     )
     async def status_cmd(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
         started = getattr(interaction.client, "started_at", time.time())
         secs = max(0, int(time.time() - started))
         days, rem = divmod(secs, 86400)
@@ -1467,6 +1474,19 @@ class AshenCog(commands.Cog):
             "FROM usage WHERE created_at>=?",
             (limits.day_start(),),
         )
+        try:
+            top_failure = await db.fetchone(
+                "SELECT error_status, provider, COUNT(*) AS n FROM usage "
+                "WHERE status='failed' AND created_at>=? "
+                "GROUP BY error_status, provider ORDER BY n DESC LIMIT 1",
+                (limits.day_start(),),
+            )
+        except Exception:  # noqa: BLE001 - hint is best-effort on old DBs
+            top_failure = None
+        try:
+            my_provider, my_model = await gateway.resolve_provider(interaction.user.id)
+        except Exception:  # noqa: BLE001 - status must still answer
+            my_provider, my_model = None, None
         busy = len(getattr(interaction.client, "busy", ()))
         if config.BIFROST_URL:
             try:
@@ -1488,11 +1508,22 @@ class AshenCog(commands.Cog):
             f"**Requests today:** {today['n']} ({failed} failed)",
             f"**Replies in flight:** {busy}",
             f"**Gateway:** {gw}",
-            "",
-            "-# If requests fail but the gateway answers, the problem is usually your API key "
-            "(try `/provider` or `/setup`).",
         ]
-        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+        if my_provider:
+            lines.append(
+                f"**Your provider:** {provider_branding.provider_label(my_provider)} · {my_model}"
+            )
+        if failed:
+            top_status = top_failure["error_status"] if top_failure else None
+            top_provider = top_failure["provider"] if top_failure else None
+            hint = _failure_hint(top_status, top_provider)
+            detail = (
+                f" Top failure: HTTP {top_status} on {top_provider}."
+                if top_status
+                else ""
+            )
+            lines += ["", f"**Hint:**{detail} {hint}"]
+        await interaction.followup.send("\n".join(lines), ephemeral=True)
 
     @app_commands.command(
         name="feedback", description="Send a suggestion or bug report to the bot owner"
@@ -1506,22 +1537,47 @@ class AshenCog(commands.Cog):
             title="AshenAI",
             color=EMBER,
             description=(
-                "Free bot. Every user brings their own API key. One bot, many providers "
-                "(OpenAI, Anthropic, Google, Groq, DeepSeek, Mistral and more via OpenRouter) — "
-                "each user pays their own AI provider directly. You never pay for anyone else's usage.\n\n"
-                "**Start:** `/setup` to configure a personal provider, or just start chatting — "
-                "users without a personal key use the shared global free option (`openrouter/free`).\n\n"
-                "**Talk:** `/chat`, `/ask`, or @mention me. In DMs just type. "
-                "Under each answer: Regenerate, Shorter, Continue, 👍/👎, Stop, Delete.\n"
-                "**Fun:** `/compare`, `/character create` then `/character say`\n"
-                "**Tune:** `/provider`, `/model` (with suggestions), `/personality`, `/reset`, `/budget`\n"
-                "**Account:** `/usage`, `/export`, `/retention`, `/status`, `/feedback`, `/revoke`, `/deletedata`\n"
-                "**Right-click a message:** Apps > Summarize / Translate\n\n"
-                "🔒 Your key is typed in a private window, stored encrypted, never shown again, "
-                "and server admins cannot see it.\n"
-                "-# Global free AI (`openrouter/free`) is available if you have not configured a personal key. "
-                "Shared limits apply; the service may become temporarily unavailable."
+                "Free bot. Every user brings their own API key. One bot, many "
+                "providers. Each user pays their own AI provider directly."
             ),
+        )
+        e.add_field(
+            name="Start",
+            value="` /setup `\nNo key? Global free `openrouter/free` works.",
+            inline=False,
+        )
+        e.add_field(
+            name="Talk",
+            value="` /chat `\n` /ask `\n@mention me\nIn DMs just type",
+            inline=False,
+        )
+        e.add_field(
+            name="Fun",
+            value="` /trivia `\n` /quiz `\n` /arena `\n` /compare `\n` /character `",
+            inline=False,
+        )
+        e.add_field(
+            name="Tune",
+            value="` /provider `\n` /model `\n` /personality `\n` /reset `\n` /budget `",
+            inline=False,
+        )
+        e.add_field(
+            name="Account",
+            value="` /usage `\n` /status `\n` /export `\n` /revoke `\n` /deletedata `",
+            inline=False,
+        )
+        e.add_field(
+            name="Apps",
+            value="Right-click a message:\nSummarize / Translate",
+            inline=False,
+        )
+        e.add_field(
+            name="Privacy",
+            value="🔒 Key typed in a private window, encrypted, never shown again.\nServer admins cannot see it.",
+            inline=False,
+        )
+        e.set_footer(
+            text="Global free AI (openrouter/free) is available without a personal key. Shared limits apply."
         )
         await interaction.response.send_message(embed=e, ephemeral=True)
 
