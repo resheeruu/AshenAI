@@ -1,4 +1,4 @@
-"""Games (guide Release 0.3): trivia (B3), arena model battles (B4), leaderboard.
+"""Games (guide Release 0.3): arena model battles (B4), leaderboard, legacy trivia.
 
 Who pays: the person who starts the game -- their key and their daily cap.
 Every game ends on a timer so abandoned rounds clean themselves up.
@@ -59,7 +59,7 @@ class GamesCog(commands.Cog):
     async def _sweep_expired_trivia(
         self, channel_id: int, now: int | None = None
     ) -> None:
-        """Delete expired unanswered trivia prompts in a channel, then their rows."""
+        """Delete expired trivia prompts in a channel, then their rows."""
         now = int(time.time()) if now is None else now
         rows = await db.fetchall(
             "SELECT id, state_json FROM games "
@@ -71,7 +71,7 @@ class GamesCog(commands.Cog):
                 state = json.loads(row["state_json"])
             except (TypeError, ValueError):
                 state = {}
-            if not state.get("answered_by") and state.get("message_id"):
+            if state.get("message_id"):
                 try:
                     channel = self.bot.get_channel(channel_id)
                     if channel is None:
@@ -85,20 +85,13 @@ class GamesCog(commands.Cog):
     async def _expire_trivia_message(
         self, game_id: int, message, expires_at: int
     ) -> None:
-        """Wait until expiry, then delete an unanswered trivia prompt + row."""
+        """Wait until expiry, then delete a trivia prompt + row."""
         try:
             await asyncio.sleep(max(0, expires_at - int(time.time())))
             row = await db.fetchone(
-                "SELECT state_json FROM games WHERE id=? AND type='trivia'",
-                (game_id,),
+                "SELECT id FROM games WHERE id=? AND type='trivia'", (game_id,)
             )
             if not row:
-                return
-            try:
-                state = json.loads(row["state_json"])
-            except (TypeError, ValueError):
-                state = {}
-            if state.get("answered_by"):
                 return
             await db.execute("DELETE FROM games WHERE id=?", (game_id,))
             try:
@@ -237,7 +230,7 @@ class GamesCog(commands.Cog):
             for i, r in enumerate(points, 1):
                 lines.append(f"{i}. <@{r['user_id']}> — {r['points']} point(s)")
         else:
-            lines.append("No points yet. Be the first with `/trivia`!")
+            lines.append("No points yet.")
         lines += ["", "**⚔️ Arena wins (models on this server)**"]
         if wins:
             for i, r in enumerate(wins, 1):
@@ -295,12 +288,6 @@ class TriviaBtn(
             state = json.loads(row["state_json"])
         except ValueError:
             state = {}
-        if state.get("answered_by"):
-            await interaction.response.send_message(
-                f"Already answered by <@{state['answered_by']}> — try `/trivia` for another round!",
-                ephemeral=True,
-            )
-            return
         if time.time() > row["expires_at"]:
             await db.execute("DELETE FROM games WHERE id=?", (self.game_id,))
             try:
@@ -309,6 +296,12 @@ class TriviaBtn(
                 pass
             await interaction.response.send_message(
                 "⏰ That round expired. Start a new `/trivia`.", ephemeral=True
+            )
+            return
+        if state.get("answered_by"):
+            await interaction.response.send_message(
+                f"Already answered by <@{state['answered_by']}> — try `/trivia` for another round!",
+                ephemeral=True,
             )
             return
         if self.choice != state.get("correct"):

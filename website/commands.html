@@ -194,8 +194,8 @@
         <div class="command-card">
           <div class="command-name">/setup</div>
           <div class="command-desc">
-            Choose your provider, enter your API key, and pick a model. The key
-            is tested before saving.
+            Choose your provider and model, then enter your API key. The key is
+            tested before saving; provider logos identify supported services.
           </div>
           <div class="command-meta">
             <span class="badge badge-private">Private</span>
@@ -297,6 +297,30 @@
         </div>
       </div>
 
+      <h2>🎲 Quiz</h2>
+      <div class="command-grid">
+        <div class="command-card">
+          <div class="command-name">/quiz topic count</div>
+          <div class="command-desc">
+            Unified five-minute multiple-choice quiz. Answer A/B/C/D; `count`
+            selects 1–5 questions. Prompts auto-delete after five minutes.
+          </div>
+          <div class="command-meta">
+            <span class="badge badge-private">Private</span>
+          </div>
+        </div>
+        <div class="command-card">
+          <div class="command-name">/trivia topic count</div>
+          <div class="command-desc">
+            Same shared quiz as `/quiz`. Topic and count are optional; omitted
+            topic uses General knowledge.
+          </div>
+          <div class="command-meta">
+            <span class="badge badge-private">Private</span>
+          </div>
+        </div>
+      </div>
+
       <h2>⚔️ Compare</h2>
       <div class="command-grid">
         <div class="command-card">
@@ -313,6 +337,18 @@
 
       <h2>📊 Insights</h2>
       <div class="command-grid">
+        <div class="command-card">
+          <div class="command-name">/status</div>
+          <div class="command-desc">
+            Bot uptime, requests, in-flight replies, gateway health, current
+            model, and recent-failure hint. Bot owners also see global
+            OpenRouter status; `/global_status` opens the same unified output
+            (owner only).
+          </div>
+          <div class="command-meta">
+            <span class="badge badge-private">Private</span>
+          </div>
+        </div>
         <div class="command-card">
           <div class="command-name">/usage</div>
           <div class="command-desc">

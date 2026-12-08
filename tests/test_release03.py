@@ -275,6 +275,28 @@ class TriviaExpiryTests(unittest.TestCase):
         cog.bot = SimpleNamespace()
         return cog
 
+    def test_sweep_expired_answered_round_deletes_message_and_row(self):
+        message = SimpleNamespace(delete=AsyncMock())
+        channel = SimpleNamespace(fetch_message=AsyncMock(return_value=message))
+        bot = FakeBot({5: channel})
+        cog = object.__new__(games.GamesCog)
+        cog.bot = bot
+        row = {
+            "id": 7,
+            "state_json": json.dumps(
+                {"answered_by": 9, "correct": 0, "message_id": 123}
+            ),
+        }
+        execute = AsyncMock()
+        with (
+            patch.object(games.db, "fetchall", AsyncMock(return_value=[row])),
+            patch.object(games.db, "execute", execute),
+        ):
+            asyncio.run(cog._sweep_expired_trivia(5, now=1))
+
+        message.delete.assert_awaited_once()
+        execute.assert_any_await("DELETE FROM games WHERE id=?", (7,))
+
     def test_expired_unanswered_round_deletes_message_and_row(self):
         cog = self._cog()
         message = SimpleNamespace(delete=AsyncMock())
@@ -293,7 +315,7 @@ class TriviaExpiryTests(unittest.TestCase):
             any("DELETE FROM games" in str(c.args[0]) for c in execute.await_args_list)
         )
 
-    def test_answered_round_is_not_deleted_at_expiry(self):
+    def test_answered_round_is_deleted_at_expiry(self):
         cog = self._cog()
         message = SimpleNamespace(delete=AsyncMock())
         row = {
@@ -306,8 +328,33 @@ class TriviaExpiryTests(unittest.TestCase):
         ):
             asyncio.run(cog._expire_trivia_message(7, message, expires_at=1))
 
-        message.delete.assert_not_awaited()
-        execute.assert_not_awaited()
+        message.delete.assert_awaited_once()
+        self.assertTrue(
+            any("DELETE FROM games" in str(c.args[0]) for c in execute.await_args_list)
+        )
+
+    def test_expired_answered_button_click_deletes_prompt(self):
+        btn = games.TriviaBtn(7, 0)
+        send_message = AsyncMock()
+        message = SimpleNamespace(delete=AsyncMock(), content="question")
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(send_message=send_message),
+            message=message,
+        )
+        row = {
+            "channel_id": 5,
+            "state_json": json.dumps({"answered_by": 9, "correct": 1}),
+            "expires_at": 1,
+        }
+        with (
+            patch.object(games.db, "fetchone", AsyncMock(return_value=row)),
+            patch.object(games.db, "execute", AsyncMock()),
+        ):
+            asyncio.run(btn.callback(interaction))
+
+        message.delete.assert_awaited_once()
+        self.assertIn("expired", send_message.await_args.args[0])
 
     def test_expired_button_click_deletes_prompt(self):
         btn = games.TriviaBtn(7, 0)

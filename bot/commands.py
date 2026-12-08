@@ -40,7 +40,7 @@ _PROVIDER_FALLBACK_EMOJI = provider_branding.PROVIDER_FALLBACK_EMOJI
 
 
 _RUNTIME_EMOJI_FILE = Path("provider_emojis.json")
-_EMOJI_ASSET_VERSION = "v3-lobehub"
+_EMOJI_ASSET_VERSION = "v4-lobehub-recreate"
 
 
 def _load_runtime_provider_emojis() -> dict[str, str]:
@@ -515,12 +515,14 @@ class AshenCog(commands.Cog):
         asyncio.create_task(self._sync_provider_emojis())
 
     async def _sync_provider_emojis(self) -> None:
-        """Create missing provider-logo application emojis using bundled PNGs.
+        """Create or refresh provider-logo application emojis from bundled PNGs.
 
-        Runs in the background after login. Existing emojis are reused; the
-        resulting IDs are stored in provider_emojis.json for _provider_emoji.
-        Any failure (for example missing permissions) leaves the fallback
-        icons in place and is only logged by exception type/status.
+        Runs in the background after login. When `_EMOJI_ASSET_VERSION` changes,
+        existing application emojis are re-created because Discord's Modify
+        Application Emoji endpoint can rename an emoji but cannot replace its
+        image. Their new IDs are stored in provider_emojis.json. Current caches
+        are reused. Any failure leaves the fallback icons in place and is logged
+        only by exception type/status.
         """
         try:
             await self.bot.wait_until_ready()
@@ -537,8 +539,15 @@ class AshenCog(commands.Cog):
             ):
                 return
             async with session.get(base, headers=headers) as resp:
-                if resp.status == 200:
-                    for emoji in await resp.json():
+                if resp.status != 200:
+                    log.warning("provider emoji list failed status=%s", resp.status)
+                    return
+                payload = await resp.json()
+                emoji_items = (
+                    payload.get("items", []) if isinstance(payload, dict) else payload
+                )
+                if isinstance(emoji_items, list):
+                    for emoji in emoji_items:
                         if (
                             isinstance(emoji, dict)
                             and emoji.get("name")
@@ -558,19 +567,18 @@ class AshenCog(commands.Cog):
                 )
                 existing_id = ids.get(provider)
                 if existing_id:
-                    async with session.patch(
-                        f"{base}/{existing_id}",
-                        json={"name": provider, "image": image},
-                        headers=headers,
+                    async with session.delete(
+                        f"{base}/{existing_id}", headers=headers
                     ) as resp:
-                        if resp.status not in (200, 201):
+                        if resp.status not in (200, 204, 404):
                             all_updated = False
                             log.warning(
                                 "provider emoji update failed provider=%s status=%s",
                                 provider,
                                 resp.status,
                             )
-                    continue
+                            continue
+                    ids.pop(provider, None)
                 async with session.post(
                     base,
                     json={"name": provider, "image": image},
@@ -1457,7 +1465,7 @@ class AshenCog(commands.Cog):
     # ----- health & feedback (A8) -----
 
     @app_commands.command(
-        name="status", description="Is the bot and the gateway healthy?"
+        name="status", description="Bot, gateway, and owner-global status"
     )
     async def status_cmd(self, interaction: discord.Interaction):
         await self._send_status(interaction)
@@ -1570,7 +1578,11 @@ class AshenCog(commands.Cog):
         )
         e.add_field(
             name="Fun",
-            value="` /trivia `\n` /quiz `\n` /arena `\n` /compare `\n` /character `",
+            value=(
+                "` /trivia ` 5-min quiz\n"
+                "` /quiz ` 5-min quiz\n"
+                "` /arena `\n` /compare `\n` /character `"
+            ),
             inline=False,
         )
         e.add_field(

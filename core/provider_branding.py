@@ -8,7 +8,7 @@ Structure per provider:
     emoji: str - Unicode fallback emoji (always available)
     emoji_id: Optional[int] - Discord application emoji snowflake ID (None until uploaded)
     primary_color: str - CSS color hex code for theming
-    logo_url: Optional[str] - Verified logo URL (Wikipedia or None)
+    logo_url: Optional[str] - Source logo URL (LobeHub Icons or None)
     fallback_emoji: str - Unicode fallback emoji
     description: str - Provider description
 """
@@ -22,7 +22,7 @@ PROVIDER_BRANDING = {
         "emoji": "🟢",
         "emoji_id": None,
         "primary_color": "1e73be",
-        "logo_url": "https://upload.wikimedia.org/wikipedia/commons/4/45/OpenAI_logo",
+        "logo_url": "https://lobehub.com/icons/openai",
         "fallback_emoji": "🟢",
         "description": "Research company deploying safe artificial general intelligence",
     },
@@ -31,7 +31,7 @@ PROVIDER_BRANDING = {
         "emoji": "🟣",
         "emoji_id": None,
         "primary_color": "ff0080",
-        "logo_url": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Anthropic_logo",
+        "logo_url": "https://lobehub.com/icons/anthropic",
         "fallback_emoji": "🟣",
         "description": "AI safety and research company",
     },
@@ -40,7 +40,7 @@ PROVIDER_BRANDING = {
         "emoji": "🔴",
         "emoji_id": None,
         "primary_color": "4285f4",
-        "logo_url": "https://upload.wikimedia.org/wikipedia/commons/3/36/Google_DeepMind_Logo",
+        "logo_url": "https://lobehub.com/icons/google",
         "fallback_emoji": "🔴",
         "description": "Artificial intelligence research organization",
     },
@@ -49,7 +49,7 @@ PROVIDER_BRANDING = {
         "emoji": "🟡",
         "emoji_id": None,
         "primary_color": "25d366",
-        "logo_url": "https://upload.wikimedia.org/wikipedia/commons/5/51/Meta_Platforms_information_logo",
+        "logo_url": "https://lobehub.com/icons/meta",
         "fallback_emoji": "🟡",
         "description": "Technology company",
     },
@@ -58,7 +58,7 @@ PROVIDER_BRANDING = {
         "emoji": "🟦",
         "emoji_id": None,
         "primary_color": "7b00ff",
-        "logo_url": "https://upload.wikimedia.org/wikipedia/commons/3/3c/DeepSeek_logo",
+        "logo_url": "https://lobehub.com/icons/deepseek",
         "fallback_emoji": "🟦",
         "description": "Artificial intelligence company",
     },
@@ -76,7 +76,7 @@ PROVIDER_BRANDING = {
         "emoji": "🟤",
         "emoji_id": None,
         "primary_color": "bb2ace",
-        "logo_url": "https://upload.wikimedia.org/wikipedia/commons/6/67/Mistral_AI_logo",
+        "logo_url": "https://lobehub.com/icons/mistral",
         "fallback_emoji": "🟤",
         "description": "AI research and deployment company",
     },
@@ -94,7 +94,7 @@ PROVIDER_BRANDING = {
         "emoji": "🟧",
         "emoji_id": None,
         "primary_color": "0000ff",
-        "logo_url": "https://upload.wikimedia.org/wikipedia/commons/3/38/Cohere_logo",
+        "logo_url": "https://lobehub.com/icons/cohere",
         "fallback_emoji": "🟧",
         "description": "AI platform for enterprises",
     },
@@ -103,7 +103,7 @@ PROVIDER_BRANDING = {
         "emoji": "🟪",
         "emoji_id": None,
         "primary_color": "unknown",
-        "logo_url": None,
+        "logo_url": "https://lobehub.com/icons/openrouter",
         "fallback_emoji": "🟪",
         "description": "Model routing platform",
     },

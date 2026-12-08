@@ -19,7 +19,7 @@ const PROVIDER_BRANDING: Record<
     name: "OpenAI",
     emoji: "🟢",
     primary_color: "1e73be",
-    logo_url: "https://upload.wikimedia.org/wikipedia/commons/4/45/OpenAI_logo",
+    logo_url: "https://lobehub.com/icons/openai",
     fallback_emoji: "🟢",
     description:
       "Research company deploying safe artificial general intelligence",
@@ -28,8 +28,7 @@ const PROVIDER_BRANDING: Record<
     name: "Anthropic",
     emoji: "🟣",
     primary_color: "ff0080",
-    logo_url:
-      "https://upload.wikimedia.org/wikipedia/commons/7/7e/Anthropic_logo",
+    logo_url: "https://lobehub.com/icons/anthropic",
     fallback_emoji: "🟣",
     description: "AI safety and research company",
   },
@@ -37,8 +36,7 @@ const PROVIDER_BRANDING: Record<
     name: "Google DeepMind",
     emoji: "🔴",
     primary_color: "4285f4",
-    logo_url:
-      "https://upload.wikimedia.org/wikipedia/commons/3/36/Google_DeepMind_Logo",
+    logo_url: "https://lobehub.com/icons/google",
     fallback_emoji: "🔴",
     description: "Artificial intelligence research organization",
   },
@@ -46,8 +44,7 @@ const PROVIDER_BRANDING: Record<
     name: "Meta",
     emoji: "🟡",
     primary_color: "25d366",
-    logo_url:
-      "https://upload.wikimedia.org/wikipedia/commons/5/51/Meta_Platforms_information_logo",
+    logo_url: "https://lobehub.com/icons/meta",
     fallback_emoji: "🟡",
     description: "Technology company",
   },
@@ -55,8 +52,7 @@ const PROVIDER_BRANDING: Record<
     name: "DeepSeek",
     emoji: "🟦",
     primary_color: "7b00ff",
-    logo_url:
-      "https://upload.wikimedia.org/wikipedia/commons/3/3c/DeepSeek_logo",
+    logo_url: "https://lobehub.com/icons/deepseek",
     fallback_emoji: "🟦",
     description: "Artificial intelligence company",
   },
@@ -72,8 +68,7 @@ const PROVIDER_BRANDING: Record<
     name: "Mistral AI",
     emoji: "🟤",
     primary_color: "bb2ace",
-    logo_url:
-      "https://upload.wikimedia.org/wikipedia/commons/6/67/Mistral_AI_logo",
+    logo_url: "https://lobehub.com/icons/mistral",
     fallback_emoji: "🟤",
     description: "AI research and deployment company",
   },
@@ -89,7 +84,7 @@ const PROVIDER_BRANDING: Record<
     name: "Cohere",
     emoji: "🟧",
     primary_color: "0000ff",
-    logo_url: "https://upload.wikimedia.org/wikipedia/commons/3/38/Cohere_logo",
+    logo_url: "https://lobehub.com/icons/cohere",
     fallback_emoji: "🟧",
     description: "AI platform for enterprises",
   },

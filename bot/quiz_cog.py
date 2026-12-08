@@ -1,5 +1,4 @@
-"""C3: Study quizzes - /quiz topic count makes multiple-choice questions with A-D buttons,
-scores answers and explains mistakes. Later: flashcards with spaced repetition reminders (C5)."""
+"""Unified `/quiz` + `/trivia`: five-minute multiple-choice questions with A-D buttons."""
 
 import asyncio
 import json
@@ -83,13 +82,15 @@ async def _generate_question(
 
 
 class QuizCog(commands.Cog):
-    """/quiz topic count - start a multiple-choice quiz"""
+    """`/quiz` + `/trivia` - start a unified multiple-choice quiz"""
 
     def __init__(self, bot):
         """__init__ command."""
         self.bot = bot
 
-    @app_commands.command(name="quiz", description="Start a multiple-choice quiz")
+    @app_commands.command(
+        name="quiz", description="Start a 5-minute multiple-choice quiz"
+    )
     @app_commands.describe(topic="Quiz topic", count="Number of questions (default 3)")
     async def quiz_cmd(
         self, interaction: discord.Interaction, topic: str, count: int = 3
@@ -97,7 +98,7 @@ class QuizCog(commands.Cog):
         await self.start_quiz(interaction, topic, count)
 
     @app_commands.command(
-        name="trivia", description="Start a multiple-choice quiz (same as /quiz)"
+        name="trivia", description="Start a 5-minute quiz (same as /quiz)"
     )
     @app_commands.describe(topic="Quiz topic", count="Number of questions (default 3)")
     async def trivia_cmd(

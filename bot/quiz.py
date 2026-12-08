@@ -1,5 +1,4 @@
-"""C3: Study quizzes - /quiz topic count makes multiple-choice questions with A-D buttons,
-scores answers and explains mistakes. Later: flashcards with spaced repetition reminders (C5)."""
+"""Unified `/quiz` + `/trivia`: five-minute multiple-choice questions with A-D buttons."""
 
 import logging
 
