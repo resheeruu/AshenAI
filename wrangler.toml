@@ -14,7 +14,7 @@ vanity = "oauth-sessions"
 [[d1_databases]]
 binding = "DB_D1"
 database_name = "ashenai-oauth-credentials"
-table_name = "credentials"
+database_id = "c175b63e-cfe3-47ac-8a59-a57d65f3f525"
 
 [env]
 # OAuth credentials (from OpenRouter dashboard)
