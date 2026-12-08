@@ -207,3 +207,48 @@ class ProviderAndSetupFreeDefaultTests(unittest.TestCase):
         self.assertIn("openrouter/free", message)
         inserted = execute.await_args.args[1]
         self.assertEqual(inserted[1:3], ("openrouter", "openrouter/free"))
+
+
+class ModelsCommandTests(unittest.TestCase):
+    def _interaction(self):
+        defer = AsyncMock()
+        send = AsyncMock()
+        return (
+            SimpleNamespace(
+                user=SimpleNamespace(id=42),
+                response=SimpleNamespace(defer=defer, send_message=AsyncMock()),
+                followup=SimpleNamespace(send=send),
+            ),
+            defer,
+            send,
+        )
+
+    def test_models_defers_then_shows_effective_free_selection(self):
+        from bot.commands import AshenCog
+
+        interaction, defer, send = self._interaction()
+        cog = object.__new__(AshenCog)
+        with patch(
+            "bot.commands.gateway.resolve_provider",
+            AsyncMock(return_value=("openrouter", "openrouter/free")),
+        ):
+            asyncio.run(AshenCog.models_cmd.callback(cog, interaction))
+
+        defer.assert_awaited_once()
+        message = send.await_args.args[0]
+        self.assertIn("openrouter", message)
+        self.assertIn("openrouter/free", message)
+
+    def test_models_reports_lookup_failure_after_defer(self):
+        from bot.commands import AshenCog
+
+        interaction, defer, send = self._interaction()
+        cog = object.__new__(AshenCog)
+        with patch(
+            "bot.commands.gateway.resolve_provider",
+            AsyncMock(side_effect=RuntimeError("db busy")),
+        ):
+            asyncio.run(AshenCog.models_cmd.callback(cog, interaction))
+
+        defer.assert_awaited_once()
+        self.assertIn("Couldn't load", send.await_args.args[0])

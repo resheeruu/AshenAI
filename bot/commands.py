@@ -541,18 +541,30 @@ class AshenCog(commands.Cog):
 
     @app_commands.command(name="models", description="View your model selection")
     async def models_cmd(self, interaction: discord.Interaction):
-        from core import db
-
-        row = await db.fetchone(
-            "SELECT provider, model FROM users WHERE user_id=?", (interaction.user.id,)
+        # Acknowledge first: Discord's initial-response deadline is ~3s, and a
+        # DB lookup before responding can show up as "application did not respond".
+        await interaction.response.defer(ephemeral=True)
+        try:
+            provider, model = await gateway.resolve_provider(interaction.user.id)
+            if provider != "openrouter":
+                oauth_key = await chat.maybe_migrate_existing_oauth(interaction.user.id)
+                if oauth_key:
+                    provider, model = "openrouter", "openrouter/free"
+        except Exception as exc:  # noqa: BLE001 - user-facing lookup failure
+            log.warning(
+                "models lookup failed for user %s: %s",
+                interaction.user.id,
+                type(exc).__name__,
+            )
+            await interaction.followup.send(
+                "Couldn't load your current model selection. Try again in a moment.",
+                ephemeral=True,
+            )
+            return
+        await interaction.followup.send(
+            f"Current provider: {provider}\nCurrent model: {model}",
+            ephemeral=True,
         )
-        current_provider = row["provider"] if row and row["provider"] else None
-        current_model = row["model"] if row and row["model"] else None
-        lines = [
-            f"Current provider: {current_provider or None}",
-            f"Current model: {current_model or None}",
-        ]
-        await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
     @app_commands.command(name="set-model", description="Set your OpenRouter model")
     @app_commands.describe(model="Model name")
