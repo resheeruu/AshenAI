@@ -419,18 +419,54 @@ async function encryptCredential(
   return { ciphertext, nonce };
 }
 
+/**
+ * D1 can return a BLOB as ArrayBuffer, a typed-array view, a base64 string,
+ * or (for legacy Uint8Array binds) a plain object of byte indices. Accept all
+ * so credentials written by any earlier version remain readable.
+ */
+function asBufferSource(value: unknown): BufferSource | null {
+  if (value instanceof ArrayBuffer) return value;
+  if (ArrayBuffer.isView(value)) return value;
+  if (typeof value === "string") {
+    try {
+      return base64UrlToBytes(value);
+    } catch {
+      return null;
+    }
+  }
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length && entries.every(([key]) => /^\d+$/.test(key))) {
+      const bytes = new Uint8Array(entries.length);
+      for (const [key, val] of entries) bytes[Number(key)] = Number(val);
+      return bytes;
+    }
+  }
+  return null;
+}
+
+export function toArrayBuffer(view: Uint8Array): ArrayBuffer {
+  return view.buffer.slice(
+    view.byteOffset,
+    view.byteOffset + view.byteLength,
+  ) as ArrayBuffer;
+}
+
 async function decryptCredential(
-  ciphertext: BufferSource,
-  nonce: BufferSource,
+  ciphertext: unknown,
+  nonce: unknown,
   userId: number,
   provider: string,
   cryptoKey: CryptoKey,
 ): Promise<string> {
+  const iv = asBufferSource(nonce);
+  const ct = asBufferSource(ciphertext);
+  if (!iv || !ct) throw new Error("Stored credential has an unreadable format");
   const aad = new TextEncoder().encode(`${userId}:${provider}`);
   const decrypted = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: nonce, additionalData: aad },
+    { name: "AES-GCM", iv, additionalData: aad },
     cryptoKey,
-    ciphertext,
+    ct,
   );
   return new TextDecoder().decode(decrypted);
 }
@@ -816,7 +852,14 @@ async function oauthCallback(
         "ON CONFLICT(user_id, provider) DO UPDATE SET ciphertext = excluded.ciphertext, " +
         "nonce = excluded.nonce, key_version = excluded.key_version, created_at = excluded.created_at",
     )
-      .bind(parsed.userId, "openrouter", ciphertext, nonce, 1, nowSec)
+      .bind(
+        parsed.userId,
+        "openrouter",
+        ciphertext,
+        toArrayBuffer(nonce),
+        1,
+        nowSec,
+      )
       .run();
 
     await env.DB_D1.prepare(

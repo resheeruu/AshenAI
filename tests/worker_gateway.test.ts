@@ -206,6 +206,54 @@ describe("gateway authentication (bot-to-Worker only)", () => {
     expect(res.status).toBe(401);
   });
 
+  it("reads a credential whose D1 BLOBs came back as index objects", async () => {
+    const raw = "29sLvtRi/wAH/BOTt8hOrymj/3maOMnMMUPtwR0bvag=";
+    const bin = atob(raw);
+    const keyBytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) keyBytes[i] = bin.charCodeAt(i);
+    const key = await crypto.subtle.importKey(
+      "raw",
+      keyBytes,
+      "AES-GCM",
+      false,
+      ["encrypt", "decrypt"],
+    );
+    const nonce = crypto.getRandomValues(new Uint8Array(12));
+    const aad = new TextEncoder().encode("1:openrouter");
+    const ciphertext = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: nonce, additionalData: aad },
+      key,
+      new TextEncoder().encode("sk-or-test"),
+    );
+    const asIndexObject = (value: Uint8Array | ArrayBuffer) => {
+      const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+      return Object.fromEntries([...bytes].map((b, i) => [String(i), b]));
+    };
+    const fakeD1 = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => ({
+            ciphertext: asIndexObject(ciphertext),
+            nonce: asIndexObject(nonce),
+          }),
+        }),
+      }),
+    };
+    const res = await worker.fetch(
+      new Request("https://gw/oauth/key?userId=1", {
+        headers: { Authorization: "Bearer gateway-secret" },
+      }),
+      {
+        GATEWAY_AUTH_SECRET: "gateway-secret",
+        MASTER_KEY_B64: raw,
+        DB_D1: fakeD1,
+      },
+      {} as any,
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).accessToken).toBe("sk-or-test");
+  });
+
   it("surfaces D1/decrypt failures as JSON instead of an uncaught 1101", async () => {
     const failingD1 = {
       prepare: () => ({
