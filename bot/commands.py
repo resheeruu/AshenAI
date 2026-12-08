@@ -207,6 +207,7 @@ class OpenRouterPicker(discord.ui.View):
             async with self.bot.http_session.get(
                 f"{gateway_url}/oauth/start",
                 params={"userId": str(uid)},
+                headers=chat.gateway_headers(),
                 timeout=aiohttp.ClientTimeout(total=20),
             ) as resp:
                 if resp.status != 200:

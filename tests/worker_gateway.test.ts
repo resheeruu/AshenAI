@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import {
+import worker, {
   generateTicket,
   verifyTicket,
   generatePKCEPair,
@@ -10,6 +10,7 @@ import {
   callbackMarkerKey,
   wasCallbackSeen,
   markCallbackSeen,
+  isGatewayAuthorized,
   constantTimeEqual,
 } from "../worker_gateway";
 
@@ -148,6 +149,94 @@ describe("OpenRouter PKCE token exchange", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+});
+
+describe("gateway authentication (bot-to-Worker only)", () => {
+  const authorized = { GATEWAY_AUTH_SECRET: "gateway-secret" };
+
+  it("accepts the exact bearer secret", () => {
+    const req = new Request("https://gw/oauth/key?userId=1", {
+      headers: { Authorization: "Bearer gateway-secret" },
+    });
+    expect(isGatewayAuthorized(req, authorized)).toBe(true);
+  });
+
+  it("rejects missing, wrong, and unconfigured secrets", () => {
+    expect(
+      isGatewayAuthorized(
+        new Request("https://gw/oauth/key?userId=1"),
+        authorized,
+      ),
+    ).toBe(false);
+    expect(
+      isGatewayAuthorized(
+        new Request("https://gw/oauth/key?userId=1", {
+          headers: { Authorization: "Bearer wrong" },
+        }),
+        authorized,
+      ),
+    ).toBe(false);
+    expect(
+      isGatewayAuthorized(
+        new Request("https://gw/oauth/key?userId=1", {
+          headers: { Authorization: "Bearer gateway-secret" },
+        }),
+        {},
+      ),
+    ).toBe(false); // fail closed when the Worker secret is missing
+  });
+
+  it("denies /oauth/key without auth before any storage access", async () => {
+    const res = await worker.fetch(
+      new Request("https://gw/oauth/key?userId=1"),
+      authorized,
+      {} as any,
+    );
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "Unauthorized" });
+  });
+
+  it("denies /oauth/start without auth", async () => {
+    const res = await worker.fetch(
+      new Request("https://gw/oauth/start?userId=1"),
+      authorized,
+      {} as any,
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("authenticates the D1 diagnostic and reports applied tables", async () => {
+    const unauth = await worker.fetch(
+      new Request("https://gw/admin/d1-check"),
+      authorized,
+      {} as any,
+    );
+    expect(unauth.status).toBe(401);
+
+    const fakeD1 = {
+      prepare: () => ({
+        all: async () => ({
+          results: [
+            { name: "users" },
+            { name: "user_keys" },
+            { name: "oauth_tickets" },
+          ],
+        }),
+      }),
+    };
+    const res = await worker.fetch(
+      new Request("https://gw/admin/d1-check", {
+        headers: { Authorization: "Bearer gateway-secret" },
+      }),
+      { ...authorized, DB_D1: fakeD1 },
+      {} as any,
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ok: true,
+      tables: ["users", "user_keys", "oauth_tickets"],
+    });
   });
 });
 

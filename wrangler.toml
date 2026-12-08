@@ -19,8 +19,9 @@ database_id = "c175b63e-cfe3-47ac-8a59-a57d65f3f525"
 OPENROUTER_OAUTH_REDIRECT_URI = ""
 OPENROUTER_OAUTH_SCOPE = "read write"
 
-# OAUTH_SECRET is set only as a Worker Secret in the Cloudflare Dashboard.
-# Intentionally absent here so deploys cannot overwrite it with an empty var.
+# OAUTH_SECRET and GATEWAY_AUTH_SECRET are set only as Worker Secrets in the
+# Cloudflare Dashboard. Intentionally absent here so deploys cannot overwrite
+# them with empty vars. GATEWAY_AUTH_SECRET must match the bot's env value.
 
 # Optional: Override gateway URL if needed
 # OPENROUTER_OAUTH_GATEWAY_URL = ""

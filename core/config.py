@@ -65,6 +65,9 @@ OPENROUTER_OAUTH_VERIFIER_TTL = _int("OPENROUTER_OAUTH_VERIFIER_TTL", 600)
 OPENROUTER_OAUTH_GATEWAY_URL = os.getenv(
     "OPENROUTER_OAUTH_GATEWAY_URL", ""
 )  # Public HTTPS URL for the OAuth callback gateway
+# Separate secret for bot-to-Worker calls; must match the Worker's
+# GATEWAY_AUTH_SECRET. Never exposed to Discord users.
+GATEWAY_AUTH_SECRET = os.getenv("GATEWAY_AUTH_SECRET", "")
 
 # OAuth storage in DB
 OPENROUTER_OAUTH_USERS = "__openrouter_oauth_users__"  # internal reference

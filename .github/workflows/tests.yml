@@ -30,3 +30,31 @@ jobs:
 
       - name: Run the test suite
         run: python -m unittest discover -s tests -v
+
+  typescript-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      # Scripts are blocked on first install; only esbuild's platform-binary
+      # install script is needed by vitest/vite (fsevents is macOS-only).
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Allow esbuild binary setup
+        run: npm rebuild esbuild
+
+      - name: Typecheck the Worker
+        run: npm run typecheck
+
+      - name: Run the Worker test harness
+        run: npm test

@@ -184,6 +184,21 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/**
+ * Bot-to-Worker authentication. /oauth/key returns decrypted API keys, so a
+ * caller who merely knows a Discord ID must never be able to use it. Fails
+ * closed when the Worker secret is not configured.
+ */
+export function isGatewayAuthorized(request: Request, env: any): boolean {
+  const expected =
+    typeof env.GATEWAY_AUTH_SECRET === "string" ? env.GATEWAY_AUTH_SECRET : "";
+  if (!expected) return false;
+  const header = request.headers.get("Authorization") || "";
+  const prefix = "Bearer ";
+  if (!header.startsWith(prefix)) return false;
+  return constantTimeEqual(header.slice(prefix.length).trim(), expected);
+}
+
 // ─── Secrets ───────────────────────────────────────────────────────────
 
 /**
@@ -600,6 +615,9 @@ async function hasRecentCredential(env: any, userId: number): Promise<boolean> {
  * The ticket — not the raw user ID — becomes the OAuth `state`.
  */
 async function oauthStart(request: Request, env: any): Promise<Response> {
+  if (!isGatewayAuthorized(request, env)) {
+    return json({ error: "Unauthorized" }, 401);
+  }
   const url = new URL(request.url);
   const rawUserId = url.searchParams.get("userId");
 
@@ -825,6 +843,9 @@ async function oauthCallback(
  * resolution once an OAuth connection exists.
  */
 async function oauthKey(request: Request, env: any): Promise<Response> {
+  if (!isGatewayAuthorized(request, env)) {
+    return json({ error: "Unauthorized" }, 401);
+  }
   const url = new URL(request.url);
   const rawUserId = url.searchParams.get("userId");
 
@@ -894,6 +915,23 @@ export default {
 
       if (path === "/oauth/key") {
         return oauthKey(request, env);
+      }
+    }
+
+    // Authenticated diagnostic: confirms the D1 migration was applied.
+    if (url.pathname === "/admin/d1-check") {
+      if (!isGatewayAuthorized(request, env)) {
+        return json({ error: "Unauthorized" }, 401);
+      }
+      try {
+        const rows = await env.DB_D1.prepare(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('users','user_keys','oauth_tickets')",
+        ).all();
+        const tables = (rows.results ?? []).map((row: any) => row.name);
+        const ok = tables.length === 3;
+        return json({ ok, tables }, ok ? 200 : 500);
+      } catch (err) {
+        return json({ error: (err as Error).message }, 500);
       }
     }
 

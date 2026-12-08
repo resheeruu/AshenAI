@@ -66,6 +66,12 @@ async def load_key(user_id: int, provider: str) -> str:
         )
 
 
+def gateway_headers() -> dict[str, str]:
+    """Authorization header for bot-to-Worker calls; empty if not configured."""
+    secret = config.GATEWAY_AUTH_SECRET
+    return {"Authorization": f"Bearer {secret}"} if secret else {}
+
+
 async def load_oauth_key(user_id: int, provider: str = "openrouter") -> str | None:
     """Fetch a decrypted OAuth-held credential from the gateway, if one exists.
 
@@ -83,6 +89,7 @@ async def load_oauth_key(user_id: int, provider: str = "openrouter") -> str | No
             async with http.get(
                 f"{gateway_url}/oauth/key",
                 params={"userId": str(user_id)},
+                headers=gateway_headers(),
                 timeout=aiohttp.ClientTimeout(total=20),
             ) as resp:
                 if resp.status != 200:
