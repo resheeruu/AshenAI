@@ -105,11 +105,28 @@ async def handle_ash_message(message: discord.Message, client: Client) -> None:
     """Handle one `ash <action>` message using the shared `nekosbest` client."""
     if getattr(getattr(message, "author", None), "bot", False):
         return
-    parsed = parse_ash_trigger(getattr(message, "content", None))
-    if parsed is None:
+    content = (getattr(message, "content", None) or "").strip()
+    match = ASH_TRIGGER_RE.match(content)
+    if match is None:
+        if content.lower() == "ash":
+            await _reply(
+                message,
+                "Try `ash dance`, `ash hug`, `ash pat`, `ash wave`, or `ash wink`.",
+            )
         return
-    action, rest = parsed
 
+    action = match.group("action").lower()
+    rest = (match.group("rest") or "").strip()
+    if action not in ASH_ACTIONS:
+        log.info("ash GIF unknown action action=%s", action)
+        await _reply(
+            message,
+            f"Unknown `ash` action `{action}`. "
+            "Try `ash dance`, `ash hug`, `ash pat`, `ash wave`, or `ash wink`.",
+        )
+        return
+
+    log.info("ash GIF trigger accepted action=%s", action)
     try:
         result = await client.get_image(action)
         if isinstance(result, list):
@@ -119,6 +136,7 @@ async def handle_ash_message(message: discord.Message, client: Client) -> None:
         if not getattr(result, "url", None):
             await _reply(message, "The GIF service returned no GIF. Try again.")
             return
+        log.info("ash GIF retrieved action=%s", action)
         embed = build_gif_embed(action, rest, result)
     except NotFound:
         await _reply(message, "I couldn't find a GIF for that action. Try again.")
@@ -141,6 +159,7 @@ async def handle_ash_message(message: discord.Message, client: Client) -> None:
             avatar_url=DEFAULT_AVATAR_URL,
             embed=embed,
         )
+        log.info("ash GIF delivered action=%s", action)
     except Exception as exc:  # noqa: BLE001 - GIF output must not crash on_message
         log.warning(
             "ash GIF delivery failed action=%s error=%s status=%s",

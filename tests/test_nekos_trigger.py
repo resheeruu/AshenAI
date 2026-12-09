@@ -126,6 +126,43 @@ class HandleAshMessageTests(unittest.TestCase):
             asyncio.run(handle_ash_message(self._message("ash pat"), client))
         self.assertEqual(send.await_args.kwargs["embed"].image.url, result.url)
 
+    def test_bare_ash_and_unknown_ash_action_get_help_instead_of_silence(self):
+        for text, rejected_action in (
+            ("ash", None),
+            ("ash gif", "gif"),
+            ("ASH GIF", "gif"),
+        ):
+            client = SimpleNamespace(get_image=AsyncMock())
+            reply = AsyncMock()
+            with patch("bot.nekos.send_webhook_or_reply", reply):
+                asyncio.run(handle_ash_message(self._message(text), client))
+
+            client.get_image.assert_not_awaited()
+            reply.assert_awaited_once()
+            output = reply.await_args.args[1]
+            self.assertIn("ash dance", output)
+            if rejected_action:
+                self.assertIn(rejected_action, output)
+                self.assertIn("unknown", output.lower())
+
+    def test_valid_ash_dance_logs_safe_progress_without_content_or_gif_url(self):
+        result = SimpleNamespace(url="https://nekos.best/private-name.gif")
+        client = SimpleNamespace(get_image=AsyncMock(return_value=result))
+        message = self._message("ASH DANCE secret phrase not for logs")
+        with (
+            patch("bot.nekos.send_webhook_or_reply", AsyncMock()),
+            self.assertLogs("ashen.nekos", level="INFO") as logs,
+        ):
+            asyncio.run(handle_ash_message(message, client))
+
+        output = "\n".join(logs.output)
+        self.assertIn("ash GIF trigger accepted action=dance", output)
+        self.assertIn("ash GIF retrieved action=dance", output)
+        self.assertIn("ash GIF delivered action=dance", output)
+        self.assertNotIn("secret phrase", output)
+        self.assertNotIn("private-name", output)
+        self.assertNotIn("https://", output)
+
     def test_ash_dance_uses_dance_gif_and_shared_delivery(self):
         result = SimpleNamespace(
             url="https://nekos.best/dance.gif",
