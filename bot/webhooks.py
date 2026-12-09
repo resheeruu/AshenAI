@@ -82,6 +82,7 @@ async def send_webhook_message(
     avatar_url: str | None = None,
     embed: discord.Embed | None = None,
     embeds: list[discord.Embed] | None = None,
+    allowed_mentions: discord.AllowedMentions | None = None,
 ) -> Any | None:
     """Send through one reusable webhook; return `None` when fallback is needed."""
     channel_id = getattr(channel, "id", None)
@@ -104,6 +105,8 @@ async def send_webhook_message(
             kwargs["embed"] = embed
         if embeds is not None:
             kwargs["embeds"] = embeds
+        if allowed_mentions is not None:
+            kwargs["allowed_mentions"] = allowed_mentions
         if isinstance(channel, discord.Thread):
             kwargs["thread"] = channel
         return await hook.send(**kwargs)
@@ -139,6 +142,7 @@ async def send_webhook_or_reply(
     avatar_url: str | None = None,
     embed: discord.Embed | None = None,
     embeds: list[discord.Embed] | None = None,
+    allowed_mentions: discord.AllowedMentions | None = None,
 ) -> Any:
     """Prefer webhook delivery; otherwise reply in the same channel."""
     sent = await send_webhook_message(
@@ -148,6 +152,7 @@ async def send_webhook_or_reply(
         avatar_url=avatar_url,
         embed=embed,
         embeds=embeds,
+        allowed_mentions=allowed_mentions,
     )
     if sent is not None:
         return sent
@@ -157,6 +162,8 @@ async def send_webhook_or_reply(
         kwargs["embed"] = embed
     if embeds is not None:
         kwargs["embeds"] = embeds
+    if allowed_mentions is not None:
+        kwargs["allowed_mentions"] = allowed_mentions
     if content is not None:
         return await message.reply(content, **kwargs)
     return await message.reply(**kwargs)

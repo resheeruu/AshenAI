@@ -51,7 +51,21 @@ class ParseAshTriggerTests(unittest.TestCase):
 
 
 class GifEmbedTests(unittest.TestCase):
-    def test_ember_embed_shows_gif_url_and_available_anime_metadata(self):
+    def _message(self, rest=""):
+        return SimpleNamespace(
+            author=SimpleNamespace(
+                display_name="Ember",
+                name="ember",
+                display_avatar=SimpleNamespace(
+                    url="https://cdn.discordapp.com/avatars/42/a.png"
+                ),
+                avatar_url="https://cdn.discordapp.com/avatars/42/a.png",
+            ),
+            mentions=[],
+            content="",
+        )
+
+    def test_minimal_full_width_gif_card(self):
         result = SimpleNamespace(
             url="https://nekos.best/hug.gif",
             anime_name="Some Anime",
@@ -60,40 +74,95 @@ class GifEmbedTests(unittest.TestCase):
             source_url="https://example.com/source",
             dimensions=SimpleNamespace(width=400, height=300),
         )
-        embed = build_gif_embed("hug", "@friend", result)
+        message = self._message()
+        embed = build_gif_embed("hug", "@friend", result, message=message)
 
-        self.assertEqual(embed.color.value, EMBER_COLOR)
-        self.assertEqual(EMBER_COLOR, 0xE8590C)
-        self.assertEqual(embed.title, "AshenAI · hug")
-        self.assertEqual(embed.description, "@friend")
-        fields = {field.name: field.value for field in embed.fields}
-        self.assertEqual(fields["GIF URL"], result.url)
-        self.assertEqual(fields["Anime"], "Some Anime")
-        self.assertEqual(fields["Artist"], "Artist")
-        self.assertEqual(fields["Source"], result.source_url)
-        self.assertEqual(embed.image.url, result.url)
-
-    def test_missing_optional_metadata_is_omitted(self):
-        result = SimpleNamespace(
-            url="https://nekos.best/wave.gif",
-            anime_name=None,
-            artist_name="",
-            artist_href=None,
-            source_url=None,
+        self.assertEqual(embed.color.value, 0x6D28D9)
+        self.assertEqual(EMBER_COLOR, 0x6D28D9)
+        self.assertEqual(embed.author.name, "Ember hugs friend!!")
+        self.assertEqual(
+            embed.author.icon_url,
+            "https://cdn.discordapp.com/avatars/42/a.png",
         )
-        embed = build_gif_embed("wave", "", result)
-        names = {field.name for field in embed.fields}
-        self.assertIn("GIF URL", names)
-        self.assertNotIn("Anime", names)
-        self.assertNotIn("Artist", names)
-        self.assertNotIn("Source", names)
+        self.assertEqual(embed.image.url, result.url)
+        self.assertIsNone(embed.title)
+        self.assertIsNone(embed.description)
+        self.assertEqual(embed.fields, [])
+        self.assertIsNone(embed.thumbnail.url)
+        self.assertIsNone(embed.footer.text)
+        self.assertNotIn("GIF URL", str(embed.to_dict()))
+        self.assertNotIn("Anime", str(embed.to_dict()))
+        self.assertNotIn("Artist", str(embed.to_dict()))
+        self.assertNotIn("Source", str(embed.to_dict()))
+
+    def test_missing_metadata_does_not_add_fields_or_footer(self):
+        result = SimpleNamespace(url="https://nekos.best/wave.gif")
+        embed = build_gif_embed("wave", "", result, message=self._message())
+        self.assertEqual(embed.author.name, "Ember waves!!")
+        self.assertEqual(embed.fields, [])
+        self.assertIsNone(embed.footer.text)
+        self.assertIsNone(embed.thumbnail.url)
+
+    def test_all_actions_have_natural_solo_and_target_phrasing(self):
+        result = SimpleNamespace(url="https://nekos.best/action.gif")
+        for action in sorted(ASH_ACTIONS):
+            solo = build_gif_embed(action, "", result, message=self._message())
+            targeted = build_gif_embed(
+                action, "@friend / hi", result, message=self._message()
+            )
+            self.assertTrue(solo.author.name, action)
+            self.assertTrue(solo.author.name.startswith("Ember"), action)
+            self.assertTrue(solo.author.name.endswith("!!"), action)
+            self.assertIn("Ember", targeted.author.name, action)
+            self.assertIn("friend", targeted.author.name, action)
+            self.assertTrue(targeted.author.name.endswith("!!"), action)
+            self.assertIsNone(solo.title, action)
+            self.assertIsNone(solo.description, action)
+            self.assertEqual(solo.fields, [], action)
+
+    def test_unrelated_mention_is_not_treated_as_target(self):
+        message = self._message()
+        message.mentions = [SimpleNamespace(id=123, display_name="Friend")]
+        embed = build_gif_embed(
+            "dance", "hello @Friend", SimpleNamespace(url="x"), message=message
+        )
+        self.assertEqual(embed.author.name, "Ember is dancing!!")
+
+    def test_actual_discord_mention_uses_target_display_name(self):
+        message = self._message()
+        message.mentions = [
+            SimpleNamespace(id=123, display_name="Friend", name="friend")
+        ]
+        embed = build_gif_embed(
+            "dance",
+            "<@123> / let's go",
+            SimpleNamespace(url="https://nekos.best/dance.gif"),
+            message=message,
+        )
+        self.assertEqual(embed.author.name, "Ember dances with Friend!!")
+
+    def test_direct_calls_without_message_remain_minimal(self):
+        embed = build_gif_embed("dance", "", SimpleNamespace(url="x"))
+        self.assertEqual(embed.author.name, "Someone is dancing!!")
+        self.assertIsNone(embed.title)
+        self.assertIsNone(embed.description)
+        self.assertEqual(embed.fields, [])
+        self.assertIsNone(embed.footer.text)
 
 
 class HandleAshMessageTests(unittest.TestCase):
     def _message(self, content="ash hug @friend / hi", *, bot=False, channel_id=5):
         return SimpleNamespace(
             content=content,
-            author=SimpleNamespace(bot=bot, display_name="User", mention="<@42>"),
+            author=SimpleNamespace(
+                bot=bot,
+                display_name="User",
+                mention="<@42>",
+                display_avatar=SimpleNamespace(
+                    url="https://cdn.discordapp.com/avatars/42/a.png"
+                ),
+            ),
+            mentions=[],
             channel=SimpleNamespace(id=channel_id),
         )
 
@@ -116,8 +185,14 @@ class HandleAshMessageTests(unittest.TestCase):
         embed = kwargs["embed"]
         self.assertIsInstance(embed, discord.Embed)
         self.assertEqual(embed.image.url, result.url)
-        self.assertEqual(embed.description, "@friend / hi")
+        self.assertEqual(embed.author.name, "User hugs friend!!")
+        self.assertEqual(
+            embed.author.icon_url,
+            "https://cdn.discordapp.com/avatars/42/a.png",
+        )
         self.assertEqual(kwargs["username"], "AshenAI")
+        self.assertIsInstance(kwargs["allowed_mentions"], discord.AllowedMentions)
+        self.assertFalse(kwargs["allowed_mentions"].replied_user)
 
     def test_result_list_is_accepted(self):
         result = SimpleNamespace(url="https://nekos.best/pat.gif")
@@ -178,14 +253,15 @@ class HandleAshMessageTests(unittest.TestCase):
 
         client.get_image.assert_awaited_once_with("dance")
         embed = send.await_args.kwargs["embed"]
-        self.assertEqual(embed.title, "AshenAI · dance")
-        self.assertEqual(embed.description, "@friend / let's go")
+        self.assertIsNone(embed.title)
+        self.assertIsNone(embed.description)
+        self.assertEqual(embed.author.name, "User dances with friend!!")
         self.assertEqual(embed.image.url, result.url)
-        fields = {field.name: field.value for field in embed.fields}
-        self.assertEqual(fields["Anime"], "Some Anime")
-        self.assertEqual(fields["Artist"], "Artist")
-        self.assertEqual(fields["Source"], result.source_url)
-        self.assertEqual(embed.color.value, EMBER_COLOR)
+        self.assertEqual(embed.fields, [])
+        self.assertIsNone(embed.thumbnail.url)
+        self.assertIsNone(embed.footer.text)
+        self.assertEqual(embed.color.value, 0x6D28D9)
+        self.assertFalse(send.await_args.kwargs["allowed_mentions"].replied_user)
 
     def test_gif_retrieval_and_delivery_errors_are_gracefully_contained(self):
         client = SimpleNamespace(get_image=AsyncMock(side_effect=RuntimeError("x")))

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any
+from typing import Any, ClassVar
 
 import discord
 from discord.ext import commands
@@ -14,7 +14,7 @@ from bot.webhooks import DEFAULT_AVATAR_URL, send_webhook_or_reply
 
 log = logging.getLogger("ashen.nekos")
 
-EMBER_COLOR = 0xE8590C
+EMBER_COLOR = 0x6D28D9
 ASH_ACTIONS = frozenset(
     {
         "hug",
@@ -52,37 +52,109 @@ def parse_ash_trigger(content: str | None) -> tuple[str, str] | None:
     return action, rest
 
 
-def _field_value(value: Any, limit: int = 1024) -> str:
-    text = str(value).strip()
-    return text[:limit]
+def _truncate(value: Any, limit: int) -> str:
+    return str(value).strip()[:limit]
 
 
-def build_gif_embed(action: str, rest: str, result: Any) -> discord.Embed:
-    """Build an ember reaction-GIF embed, including metadata when available."""
-    embed = discord.Embed(
-        title=f"AshenAI · {action}",
-        description=rest or None,
-        color=EMBER_COLOR,
+def _author_name(message: discord.Message) -> str:
+    author = getattr(message, "author", None)
+    name = (
+        getattr(author, "display_name", None)
+        or getattr(author, "name", None)
+        or "Someone"
+    )
+    return _truncate(name, 200)
+
+
+def _author_icon_url(message: discord.Message) -> str | None:
+    author = getattr(message, "author", None)
+    display_avatar = getattr(author, "display_avatar", None)
+    avatar_url = getattr(display_avatar, "url", None)
+    if avatar_url:
+        return str(avatar_url)
+    avatar_url = getattr(author, "avatar_url", None)
+    return str(avatar_url) if avatar_url else None
+
+
+def _target_from_rest(rest: str, message: discord.Message) -> str | None:
+    """Find a leading user target in `@target`, `<@id>`, or `@target / text`."""
+    rest = rest.strip()
+    if not rest:
+        return None
+
+    mentions = list(getattr(message, "mentions", None) or [])
+    match = re.match(
+        r"^(?:(?P<mention><@!?(?P<id>\d+)>)|(?P<handle>@[\w.\-]+))"
+        r"(?:\s+/\s*.*|\s+.*)?$",
+        rest,
+        re.DOTALL,
+    )
+    if not match:
+        return None
+
+    handle = match.group("handle")
+    if handle:
+        return _truncate(handle.lstrip("@"), 200)
+
+    mention_id = match.group("id")
+    for user in mentions:
+        if str(getattr(user, "id", "")) == mention_id:
+            name = getattr(user, "display_name", None) or getattr(user, "name", None)
+            if name:
+                return _truncate(name, 200)
+    return None
+
+
+ACTION_PHRASES: dict[str, tuple[str, str]] = {
+    "hug": ("{author} shares a hug!!", "{author} hugs {target}!!"),
+    "pat": ("{author} is patting!!", "{author} pats {target}!!"),
+    "wave": ("{author} waves!!", "{author} waves at {target}!!"),
+    "wink": ("{author} winks!!", "{author} winks at {target}!!"),
+    "dance": ("{author} is dancing!!", "{author} dances with {target}!!"),
+    "smug": ("{author} is smug!!", "{author} is smug at {target}!!"),
+    "cry": ("{author} is crying!!", "{author} cries on {target}!!"),
+    "slap": ("{author} slaps!!", "{author} slaps {target}!!"),
+    "bite": ("{author} is biting!!", "{author} bites {target}!!"),
+    "bonk": ("{author} is bonking!!", "{author} bonks {target}!!"),
+    "poke": ("{author} pokes!!", "{author} pokes {target}!!"),
+    "happy": ("{author} is happy!!", "{author} is happy with {target}!!"),
+    "laugh": ("{author} is laughing!!", "{author} laughs with {target}!!"),
+}
+
+
+def build_gif_embed(
+    action: str,
+    rest: str,
+    result: Any,
+    *,
+    message: discord.Message | None = None,
+) -> discord.Embed:
+    """Build an ultra-minimal full-width reaction-GIF card."""
+    message = message or SimpleMessage()
+    author = _author_name(message)
+    target = _target_from_rest(rest, message)
+    solo, with_target = ACTION_PHRASES.get(
+        action,
+        ("{author} reacts!!", "{author} reacts with {target}!!"),
+    )
+    template = with_target if target else solo
+    action_line = template.format(author=author, target=target or "")
+
+    embed = discord.Embed(color=EMBER_COLOR)
+    embed.set_author(
+        name=_truncate(action_line, 256), icon_url=_author_icon_url(message)
     )
     url = getattr(result, "url", None)
     if url:
         embed.set_image(url=url)
-        embed.add_field(name="GIF URL", value=_field_value(url), inline=False)
-    if getattr(result, "anime_name", None):
-        embed.add_field(
-            name="Anime", value=_field_value(result.anime_name), inline=True
-        )
-    if getattr(result, "artist_name", None):
-        embed.add_field(
-            name="Artist", value=_field_value(result.artist_name), inline=True
-        )
-    source_url = getattr(result, "source_url", None) or getattr(
-        result, "artist_href", None
-    )
-    if source_url:
-        embed.add_field(name="Source", value=_field_value(source_url), inline=False)
-    embed.set_footer(text="Powered by nekos.best")
     return embed
+
+
+class SimpleMessage:
+    """Minimal message shape for direct `build_gif_embed` callers."""
+
+    author = None
+    mentions: ClassVar[list[Any]] = []
 
 
 async def _reply(message: discord.Message, text: str) -> None:
@@ -92,6 +164,7 @@ async def _reply(message: discord.Message, text: str) -> None:
             text,
             username="AshenAI",
             avatar_url=DEFAULT_AVATAR_URL,
+            allowed_mentions=discord.AllowedMentions(replied_user=False),
         )
     except Exception as exc:  # noqa: BLE001 - optional error reply must not crash on_message
         log.warning(
@@ -137,7 +210,7 @@ async def handle_ash_message(message: discord.Message, client: Client) -> None:
             await _reply(message, "The GIF service returned no GIF. Try again.")
             return
         log.info("ash GIF retrieved action=%s", action)
-        embed = build_gif_embed(action, rest, result)
+        embed = build_gif_embed(action, rest, result, message=message)
     except NotFound:
         await _reply(message, "I couldn't find a GIF for that action. Try again.")
         return
@@ -158,6 +231,7 @@ async def handle_ash_message(message: discord.Message, client: Client) -> None:
             username="AshenAI",
             avatar_url=DEFAULT_AVATAR_URL,
             embed=embed,
+            allowed_mentions=discord.AllowedMentions(replied_user=False),
         )
         log.info("ash GIF delivered action=%s", action)
     except Exception as exc:  # noqa: BLE001 - GIF output must not crash on_message
