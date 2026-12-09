@@ -16,7 +16,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot import chat
-from core import db, gateway, limits
+from core import db, gateway, icons, limits
 
 log = logging.getLogger("ashen.games")
 
@@ -137,7 +137,9 @@ class GamesCog(commands.Cog):
                 else await chat.load_key(uid, prov_b)
             )
         except chat.UserError as e:
-            await interaction.followup.send(f"⚠️ {e}", ephemeral=True)
+            await interaction.followup.send(
+                icons.custom("warn", "⚠️") + f" {e}", ephemeral=True
+            )
             return
         system, _ = await chat.build_system(
             self.bot, uid, scope_for(interaction.channel_id), setup
@@ -167,7 +169,9 @@ class GamesCog(commands.Cog):
         )
         if not ok_a or not ok_b:
             bad = text_a if not ok_a else text_b
-            await interaction.followup.send(f"❌ {bad}", ephemeral=True)
+            await interaction.followup.send(
+                icons.custom("x_circle", "❌") + f" {bad}", ephemeral=True
+            )
             return
 
         sides = [
@@ -200,10 +204,11 @@ class GamesCog(commands.Cog):
             discord.Embed(title="Model B", description=b_text[:2800], color=0x495057),
         ]
         await interaction.followup.send(
-            f"⚔️ **Arena** — {question[:300]}\n\nVote with the buttons: "
+            icons.custom("compare", "⚔️")
+            + f" **Arena** {icons.custom('bullet', '—')} {question[:300]}\n\nVote with the buttons: "
             f"**{VOTES_TO_REVEAL} votes** (or 10 minutes) reveals the models and updates the "
             f"server leaderboard.\n"
-            f"-# Paid by {interaction.user.mention} — 2 requests from their daily cap.",
+            f"-# Paid by {interaction.user.mention} {icons.custom('bullet', '—')} 2 requests from their daily cap.",
             embeds=embeds,
             view=ArenaView(round_id),
         )
@@ -225,17 +230,22 @@ class GamesCog(commands.Cog):
             "ORDER BY wins DESC, provider LIMIT 5",
             (gid,),
         )
-        lines = ["**🏆 Trivia points**"]
+        lines = [icons.custom("star_fill", "🏆") + " **Trivia points**"]
         if points:
             for i, r in enumerate(points, 1):
-                lines.append(f"{i}. <@{r['user_id']}> — {r['points']} point(s)")
+                lines.append(
+                    f"{i}. <@{r['user_id']}> {icons.custom('bullet', '—')} {r['points']} point(s)"
+                )
         else:
             lines.append("No points yet.")
-        lines += ["", "**⚔️ Arena wins (models on this server)**"]
+        lines += [
+            "",
+            icons.custom("compare", "⚔️") + " **Arena wins (models on this server)**",
+        ]
         if wins:
             for i, r in enumerate(wins, 1):
                 lines.append(
-                    f"{i}. `{r['provider']}/{r['model']}` — {r['wins']} win(s)"
+                    f"{i}. `{r['provider']}/{r['model']}` {icons.custom('bullet', '—')} {r['wins']} win(s)"
                 )
         else:
             lines.append("No arena rounds yet. Start one with `/arena`.")
@@ -295,18 +305,24 @@ class TriviaBtn(
             except discord.HTTPException:
                 pass
             await interaction.response.send_message(
-                "⏰ That round expired. Start a new `/trivia`.", ephemeral=True
+                icons.custom("clock", "⏰")
+                + " That round expired. Start a new `/trivia`.",
+                ephemeral=True,
             )
             return
         if state.get("answered_by"):
             await interaction.response.send_message(
-                f"Already answered by <@{state['answered_by']}> — try `/trivia` for another round!",
+                f"Already answered by <@{state['answered_by']}> {icons.custom('bullet', '—')} try `/trivia` for another round!",
                 ephemeral=True,
             )
             return
         if self.choice != state.get("correct"):
             await interaction.response.send_message(
-                "❌ Not that one — keep trying!", ephemeral=True
+                icons.custom("x_circle", "❌")
+                + " Not that one "
+                + icons.custom("bullet", "—")
+                + " keep trying!",
+                ephemeral=True,
             )
             return
         state["answered_by"] = interaction.user.id
@@ -321,14 +337,17 @@ class TriviaBtn(
         try:
             await interaction.message.edit(
                 content=(interaction.message.content or "")
-                + f"\n\n✅ **{interaction.user.display_name}** was right! "
+                + "\n\n"
+                + icons.custom("check_circle", "✅")
+                + f" **{interaction.user.display_name}** was right! "
                 f"Answer: **{LETTERS[correct]})** {state['options'][correct]}",
                 view=None,
             )
         except discord.HTTPException:
             pass
         await interaction.response.send_message(
-            "✅ Correct! +1 point for you.", ephemeral=True
+            icons.custom("check_circle", "✅") + " Correct! +1 point for you.",
+            ephemeral=True,
         )
 
 
@@ -402,22 +421,44 @@ class ArenaBtn(
             won = await self._reveal(interaction, row, counts)
             if won == "tie":
                 await interaction.response.send_message(
-                    f"Vote recorded ({counts['a']}–{counts['b']}) — it's a **tie**, no winner.",
+                    "Vote recorded ("
+                    + str(counts["a"])
+                    + icons.custom("minus", "–")
+                    + str(counts["b"])
+                    + ") "
+                    + icons.custom("bullet", "—")
+                    + " it's a **tie**, no winner.",
                     ephemeral=True,
                 )
             elif won:
                 await interaction.response.send_message(
-                    f"Vote recorded ({counts['a']}–{counts['b']}) — revealed!",
+                    "Vote recorded ("
+                    + str(counts["a"])
+                    + icons.custom("minus", "–")
+                    + str(counts["b"])
+                    + ") "
+                    + icons.custom("bullet", "—")
+                    + " revealed!",
                     ephemeral=True,
                 )
             else:
                 await interaction.response.send_message(
-                    "Vote recorded — but someone closed it first.", ephemeral=True
+                    "Vote recorded "
+                    + icons.custom("bullet", "—")
+                    + " but someone closed it first.",
+                    ephemeral=True,
                 )
             return
         await interaction.response.send_message(
-            f"Vote for **{self.choice.upper()}** recorded ({counts['a']}–{counts['b']}) — "
-            f"{row['votes_needed'] - total} more to reveal.",
+            "Vote for **"
+            + self.choice.upper()
+            + "** recorded ("
+            + str(counts["a"])
+            + icons.custom("minus", "–")
+            + str(counts["b"])
+            + ") "
+            + icons.custom("bullet", "—")
+            + f" {row['votes_needed'] - total} more to reveal.",
             ephemeral=True,
         )
 
@@ -446,10 +487,14 @@ class ArenaBtn(
             winner = "tie"
         marks = {"a": counts["a"], "b": counts["b"]}
         title_a = (
-            f"Model A — {row['a_provider']}/{row['a_model']} ({marks['a']} vote(s))"
+            "Model A "
+            + icons.custom("bullet", "—")
+            + f" {row['a_provider']}/{row['a_model']} ({marks['a']} vote(s))"
         )
         title_b = (
-            f"Model B — {row['b_provider']}/{row['b_model']} ({marks['b']} vote(s))"
+            "Model B "
+            + icons.custom("bullet", "—")
+            + f" {row['b_provider']}/{row['b_model']} ({marks['b']} vote(s))"
         )
         embeds = [
             discord.Embed(
@@ -459,11 +504,26 @@ class ArenaBtn(
                 title=title_b, description=row["b_text"][:2800], color=0x495057
             ),
         ]
-        head = f"⚔️ **Arena result** — {row['question'][:300]}"
+        head = (
+            icons.custom("compare", "⚔️")
+            + " **Arena result** "
+            + icons.custom("bullet", "—")
+            + f" {row['question'][:300]}"
+        )
         if winner == "tie":
-            head += "\n🤝 Tie — no winner this round."
+            head += (
+                "\n"
+                + icons.custom("users", "🤝")
+                + " Tie "
+                + icons.custom("bullet", "—")
+                + " no winner this round."
+            )
         else:
-            head += f"\n🏆 **{winner.upper()}** wins this round!"
+            head += (
+                "\n"
+                + icons.custom("star_fill", "🏆")
+                + f" **{winner.upper()}** wins this round!"
+            )
         try:
             await interaction.message.edit(content=head, embeds=embeds, view=None)
         except discord.HTTPException:

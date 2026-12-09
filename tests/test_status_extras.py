@@ -28,16 +28,13 @@ class StatusExtrasTests(unittest.TestCase):
         with self.assertRaises(IndexError):
             status_extras.random_choice([])
 
-    def test_random_expression_only_on_status_not_global_status(self):
+    def test_status_and_global_status_do_not_append_random_expression(self):
         from bot.commands import AshenCog
 
-        for command_name, owner_check in (
-            ("status_cmd", False),
-            ("global_status_cmd", True),
-        ):
+        for command_name in ("status_cmd", "global_status_cmd"):
             send = AsyncMock()
             interaction = SimpleNamespace(
-                user=SimpleNamespace(id=1 if owner_check else 42),
+                user=SimpleNamespace(id=1),
                 client=SimpleNamespace(
                     started_at=time.time(), busy=set(), http_session=object()
                 ),
@@ -48,11 +45,12 @@ class StatusExtrasTests(unittest.TestCase):
             with (
                 patch.object(
                     status_extras, "random_status_thought", return_value="I'm tired."
-                ),
+                ) as random_thought,
                 patch("bot.commands.config.BIFROST_URL", ""),
-                patch("bot.commands.config.OWNER_ID", 1 if owner_check else None),
+                patch("bot.commands.config.OWNER_ID", 1),
                 patch(
-                    "bot.commands.db.fetchone", AsyncMock(return_value={"n": 0, "f": 0})
+                    "bot.commands.db.fetchone",
+                    AsyncMock(return_value={"n": 0, "f": 0}),
                 ),
                 patch("bot.commands.db.fetchall", AsyncMock(return_value=[])),
                 patch(
@@ -65,18 +63,13 @@ class StatusExtrasTests(unittest.TestCase):
                 else:
                     asyncio.run(AshenCog.global_status_cmd.callback(cog, interaction))
 
+            self.assertIsNotNone(send.await_args, command_name)
             output = send.await_args.args[0]
-            if command_name == "status_cmd":
-                self.assertIn("I'm tired.", output, command_name)
-                self.assertNotIn("Fan fact", output, command_name)
-                self.assertNotIn("Random thought", output, command_name)
-                self.assertNotIn("FACT", output, command_name)
-                self.assertNotIn("THOUGHT", output, command_name)
-            else:
-                self.assertNotIn("I'm tired.", output, command_name)
-                self.assertNotIn("Fan fact", output, command_name)
-                self.assertNotIn("Random thought", output, command_name)
+            self.assertNotIn("I'm tired.", output, command_name)
+            self.assertNotIn("Fan fact", output, command_name)
+            self.assertNotIn("Random thought", output, command_name)
             self.assertTrue(send.await_args.kwargs["ephemeral"], command_name)
+            random_thought.assert_not_called()
 
     def test_fan_facts_are_ashenai_specific_not_invented_external_claims(self):
         text = "\n".join(status_extras.FAN_FACTS)

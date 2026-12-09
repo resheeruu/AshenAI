@@ -11,7 +11,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core import db, limits
+from core import db, icons, limits
 from bot.commands import scope_for
 from bot import chat
 
@@ -38,7 +38,8 @@ class NotesCog(commands.Cog):
             (uid, text, due),
         )
         await interaction.response.send_message(
-            f"💾 Note saved for {days} day(s).", ephemeral=True
+            icons.custom("download", "💾") + f" Note saved for {days} day(s).",
+            ephemeral=True,
         )
 
     @app_commands.command(name="notes", description="List your saved notes")
@@ -55,13 +56,14 @@ class NotesCog(commands.Cog):
             return
         note_count = len(rows)
         preview_lines = []
+        bullet = icons.custom("bullet", "•")
         for r in rows[:10]:  # show max 10 notes
             created = time.strftime("%Y-%m-%d", time.gmtime(r["created_at"]))
             text = r["text"]
             # Truncate long notes in the list
             if len(text) > 200:
                 text = text[:200] + "..."
-            preview_lines.append(f"• {text} (saved {created})")
+            preview_lines.append(f"{bullet} {text} (saved {created})")
         remaining = note_count - 10
         if remaining > 0:
             preview_lines.append(f"... and {remaining} more notes")

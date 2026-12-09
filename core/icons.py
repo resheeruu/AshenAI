@@ -1,7 +1,8 @@
-"""Custom emoji with plain-ASCII fallbacks.
+"""Custom emoji with caller-supplied fallbacks.
 
-Application emoji can be uploaded with `scripts/upload_emojis.py`. When no emoji
-map is present, messages still render with safe ASCII fallbacks.
+Application emoji can be uploaded with `scripts/upload_emojis.py`. The `custom`,
+`custom_prefix`, and `emoji` helpers retain their Unicode fallbacks when no emoji
+map is present. Legacy `md`, `prefix`, and `spark` helpers keep ASCII fallbacks.
 """
 
 from __future__ import annotations
@@ -44,6 +45,27 @@ def load(path=None) -> int:
 def md(name: str) -> str:
     """Return custom emoji markup, an ASCII fallback, or an empty string."""
     return _map.get(name) or ASCII.get(name, "")
+
+
+def custom(name: str, fallback: str = "") -> str:
+    """Return uploaded custom emoji markup, or `fallback` when unavailable."""
+    return _map.get(name) or fallback
+
+
+def emoji(name: str, fallback: str = ""):
+    """Return uploaded custom emoji, or `fallback`, for Discord components."""
+    return partial(name) or fallback or None
+
+
+def has(name: str) -> bool:
+    """Return whether custom emoji `name` has been loaded from the emoji map."""
+    return name in _map
+
+
+def custom_prefix(name: str, fallback: str = "") -> str:
+    """Return uploaded custom emoji or `fallback`, plus a trailing space."""
+    markup = custom(name, fallback)
+    return markup + " " if markup else ""
 
 
 def prefix(name: str) -> str:

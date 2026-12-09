@@ -10,7 +10,7 @@ from discord import app_commands
 from discord import ui
 from discord.ext import commands
 
-from core import db, limits
+from core import db, icons, limits
 from bot import chat
 
 log = logging.getLogger("ashen.privacy")
@@ -65,13 +65,19 @@ class PrivacyCenterCog(commands.Cog):
 
         # Build the embed
         embed = discord.Embed(
-            title="🔒 Privacy Center",
+            title=icons.custom("lock", "🔒") + " Privacy Center",
             description="Here is what is stored about you on this server:",
             color=0x2F9E44,
         )
         embed.add_field(
-            name="📊 Statistics",
-            value=f"• Messages: **{msg_count}**\n• Characters: **{char_count}**\n• Notes: **{note_count}**\n• Providers with saved keys: **{prov_count}**\n• First use: **{first_use_str}**",
+            name=icons.custom("chart", "📊") + " Statistics",
+            value=(
+                f"{icons.custom('bullet', '•')} Messages: **{msg_count}**\n"
+                f"{icons.custom('bullet', '•')} Characters: **{char_count}**\n"
+                f"{icons.custom('bullet', '•')} Notes: **{note_count}**\n"
+                f"{icons.custom('bullet', '•')} Providers with saved keys: **{prov_count}**\n"
+                f"{icons.custom('bullet', '•')} First use: **{first_use_str}**"
+            ),
             inline=False,
         )
         embed.set_footer(
@@ -163,7 +169,8 @@ class PrivacyView(ui.View):
     async def delete_all(self, interaction: discord.Interaction, button: ui.Button):
         # Confirm deletion
         await interaction.response.send_message(
-            "⚠️ This will permanently delete all your data: messages, characters, notes, and usage history. "
+            icons.custom("warn", "⚠️")
+            + " This will permanently delete all your data: messages, characters, notes, and usage history. "
             "This cannot be undone. Type `yes` to confirm, or click Cancel to stop.",
             view=DeleteConfirmView(self.uid),
             ephemeral=True,
@@ -172,7 +179,8 @@ class PrivacyView(ui.View):
     @ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: ui.Button):
         await interaction.response.edit_message(
-            content="❌ Privacy center cancelled.", view=None
+            content=icons.custom("x_circle", "❌") + " Privacy center cancelled.",
+            view=None,
         )
 
 
@@ -193,13 +201,16 @@ class DeleteConfirmView(ui.View):
         await db.execute("DELETE FROM usage WHERE user_id=?", (self.uid,))
         await db.execute("DELETE FROM profiles WHERE user_id=?", (self.uid,))
         await interaction.response.edit_message(
-            content="✅ All your data has been permanently deleted.", view=None
+            content=icons.custom("check_circle", "✅")
+            + " All your data has been permanently deleted.",
+            view=None,
         )
 
     @ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: ui.Button):
         await interaction.response.edit_message(
-            content="❌ Data deletion cancelled.", view=None
+            content=icons.custom("x_circle", "❌") + " Data deletion cancelled.",
+            view=None,
         )
 
 

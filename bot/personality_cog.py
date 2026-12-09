@@ -10,7 +10,7 @@ import discord
 from discord import app_commands, ui
 from discord.ext import commands
 
-from core import db
+from core import db, icons
 
 log = logging.getLogger("ashen.personality")
 
@@ -75,7 +75,8 @@ class PersonalityBuilderModal(ui.Modal, title="Build Your Personality"):
 
         # Show a sample
         await interaction.response.send_message(
-            f"✅ **{name}** built and saved. Sample prompt ({len(prompt)} chars):\n{preview(prompt)}",
+            icons.custom("check_circle", "✅")
+            + f" **{name}** built and saved. Sample prompt ({len(prompt)} chars):\n{preview(prompt)}",
             ephemeral=True,
         )
 
@@ -114,8 +115,9 @@ class PersonalityCog(commands.Cog):
             )
             return
         lines = ["**Your personalities:**"]
+        bullet = icons.custom("bullet", "•")
         for r in rows:
-            lines.append(f"• **{r['name']}** (saved <t:{r['created_at']}:R>)")
+            lines.append(f"{bullet} **{r['name']}** (saved <t:{r['created_at']}:R>)")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
 

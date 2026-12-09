@@ -1,10 +1,11 @@
 """Daily caps and the monthly token budget. They protect users from surprise
 provider bills. Token totals only include what the provider reports; unknown
 stays unknown (guide F4)."""
+
 import time
 from datetime import datetime, timezone
 
-from . import config, db
+from . import config, db, icons
 
 
 def day_start() -> int:
@@ -14,7 +15,9 @@ def day_start() -> int:
 
 def month_start() -> int:
     now = datetime.now(timezone.utc)
-    return int(now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
+    return int(
+        now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
+    )
 
 
 async def month_tokens(user_id: int) -> int:
@@ -32,8 +35,12 @@ async def budget_state(user_id: int) -> tuple[str | None, str | None]:
     Stops at 100 percent, warns at 80. Tokens are an estimate: responses where
     the provider reported no token count are not included.
     """
-    row = await db.fetchone("SELECT monthly_token_budget FROM users WHERE user_id=?", (user_id,))
-    budget = int(row["monthly_token_budget"]) if row and row["monthly_token_budget"] else 0
+    row = await db.fetchone(
+        "SELECT monthly_token_budget FROM users WHERE user_id=?", (user_id,)
+    )
+    budget = (
+        int(row["monthly_token_budget"]) if row and row["monthly_token_budget"] else 0
+    )
     if budget <= 0:
         return None, None
     used = await month_tokens(user_id)
@@ -44,7 +51,11 @@ async def budget_state(user_id: int) -> tuple[str | None, str | None]:
             None,
         )
     if used >= budget * 0.8:
-        return None, f"⚠️ estimated {used:,}/{budget:,} monthly tokens used"
+        return (
+            None,
+            icons.custom("warn", "⚠️")
+            + f" estimated {used:,}/{budget:,} monthly tokens used",
+        )
     return None, None
 
 

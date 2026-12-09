@@ -185,7 +185,7 @@ for _handler in _logging.getLogger().handlers:
 
 
 from bot import chat, games, webhooks
-from core import config, db, history, icons, qotd
+from core import config, db, history, icons, qotd, status_extras
 
 
 log = logging.getLogger("ashen")
@@ -288,6 +288,9 @@ class AshenBot(commands.Bot):
         core_logging.getLogger("ashen").info(
             "Online as %s (gateway: %s)", self.user, config.BIFROST_URL or "direct mode"
         )
+        await self.change_presence(
+            activity=discord.CustomActivity(name=status_extras.random_status_thought())
+        )
 
     async def close(self):
         tasks = [task for task in (self.maint_task, self.qotd_task) if task]
@@ -324,7 +327,10 @@ async def qotd_loop(bot):
                 if ch is None:
                     continue
                 try:
-                    await ch.send(f"🌅 **Question of the day**\n\n{question}")
+                    await ch.send(
+                        icons.custom("spark", "🌅")
+                        + f" **Question of the day**\n\n{question}"
+                    )
                     sent += 1
                 except discord.HTTPException:
                     log.warning("QOTD send failed in guild %s", gs["guild_id"])

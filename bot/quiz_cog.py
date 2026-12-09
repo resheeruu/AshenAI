@@ -11,7 +11,7 @@ from discord.ext import commands
 
 import core.trivia as trivia
 
-from core import db, gateway, personalities, limits
+from core import db, gateway, icons, personalities, limits
 from bot.commands import scope_for
 from bot import chat
 from core.trivia import parse_question, PROMPT as TRIAL_PROMPT
@@ -35,14 +35,19 @@ def _make_quiz_prompt(topic: str, previous_questions: tuple[str, ...] = ()) -> s
 def _format_question(topic: str, question: dict, index: int, total: int) -> str:
     letters = "ABCD"
     lines = [
-        f"❓ **Quiz: {topic}** (question {index} of {total})",
+        icons.custom("help", "❓")
+        + f" **Quiz: {topic}** (question {index} of {total})",
         "",
         f"**{question['question']}**",
         "",
     ]
     for i, opt in enumerate(question["options"]):
         lines.append(f"**{letters[i]})** {opt}")
-    lines += ["", f"• Use A/B/C/D to answer • Question {index} of {total}"]
+    bullet = icons.custom("bullet", "•")
+    lines += [
+        "",
+        f"{bullet} Use A/B/C/D to answer {bullet} Question {index} of {total}",
+    ]
     return "\n".join(lines)
 
 
@@ -115,7 +120,8 @@ class QuizCog(commands.Cog):
         """Shared `/quiz` + `/trivia` entry point; five-minute prompts."""
         if interaction.guild_id is None:
             await interaction.response.send_message(
-                "❌ /quiz cannot be used in DMs.", ephemeral=True
+                icons.custom("x_circle", "❌") + " /quiz cannot be used in DMs.",
+                ephemeral=True,
             )
             return
         await interaction.response.defer()
@@ -126,7 +132,9 @@ class QuizCog(commands.Cog):
                 raise chat.UserError(blocked)
             setup = await chat.load_setup(uid)
         except chat.UserError as e:
-            await interaction.followup.send(f"⚠️ {e}", ephemeral=True)
+            await interaction.followup.send(
+                icons.custom("warn", "⚠️") + f" {e}", ephemeral=True
+            )
             return
         system, _ = await chat.build_system(
             self.bot, uid, scope_for(interaction.channel_id), setup
@@ -135,11 +143,15 @@ class QuizCog(commands.Cog):
         try:
             q = await _generate_question(self.bot, uid, setup, system, topic)
         except gateway.GatewayError as e:
-            await interaction.followup.send(f"❌ {e.user_message}", ephemeral=True)
+            await interaction.followup.send(
+                icons.custom("x_circle", "❌") + f" {e.user_message}", ephemeral=True
+            )
             return
         if not q:
             await interaction.followup.send(
-                "❌ The model did not return a usable quiz question.", ephemeral=True
+                icons.custom("x_circle", "❌")
+                + " The model did not return a usable quiz question.",
+                ephemeral=True,
             )
             return
         view = QuizView(
@@ -248,12 +260,14 @@ class QuizView(discord.ui.View):
         if is_correct:
             self.score += 1
             await interaction.response.send_message(
-                f"✅ **Correct!** The answer was {self.letters[self.correct_idx]}.",
+                icons.custom("check_circle", "✅")
+                + f" **Correct!** The answer was {self.letters[self.correct_idx]}.",
                 ephemeral=True,
             )
         else:
             await interaction.response.send_message(
-                f"❌ **Wrong!** The correct answer was {self.letters[self.correct_idx]}.",
+                icons.custom("x_circle", "❌")
+                + f" **Wrong!** The correct answer was {self.letters[self.correct_idx]}.",
                 ephemeral=True,
             )
 
@@ -261,7 +275,9 @@ class QuizView(discord.ui.View):
             for child in self.children:
                 child.disabled = True
             content = (interaction.message.content or "") + (
-                f"\n\n🏁 Quiz complete! Score {self.score}/{self.total}."
+                "\n\n"
+                + icons.custom("check_circle", "🏁")
+                + f" Quiz complete! Score {self.score}/{self.total}."
             )
             try:
                 await interaction.message.edit(content=content, view=self)
@@ -286,7 +302,9 @@ class QuizView(discord.ui.View):
             try:
                 await interaction.message.edit(
                     content=(interaction.message.content or "")
-                    + f"\n\n❌ Couldn't load the next question: {e.user_message}",
+                    + "\n\n"
+                    + icons.custom("x_circle", "❌")
+                    + f" Couldn't load the next question: {e.user_message}",
                     view=self,
                 )
             except discord.HTTPException:
@@ -299,7 +317,9 @@ class QuizView(discord.ui.View):
             try:
                 await interaction.message.edit(
                     content=(interaction.message.content or "")
-                    + "\n\n❌ The model did not return a usable next question.",
+                    + "\n\n"
+                    + icons.custom("x_circle", "❌")
+                    + " The model did not return a usable next question.",
                     view=self,
                 )
             except discord.HTTPException:

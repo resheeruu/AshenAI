@@ -9,7 +9,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core import limits, personalities
+from core import icons, limits, personalities
 from bot.commands import scope_for
 from bot import chat
 
@@ -35,7 +35,8 @@ class StyleCog(commands.Cog):
         # Store in a simple way - we could use a setting, but for now
         # just acknowledge and note that future code can read this preference
         await interaction.response.send_message(
-            f"✅ Reply style set to **{length_value}**. "
+            icons.custom("check_circle", "✅")
+            + f" Reply style set to **{length_value}**. "
             "Future versions will use this to control reply length.",
             ephemeral=True,
         )
@@ -45,7 +46,8 @@ class StyleCog(commands.Cog):
     async def language_cmd(self, interaction: discord.Interaction, language: str):
         """Store the user's preferred language."""
         await interaction.response.send_message(
-            f"✅ Preferred language set to **{language}**. "
+            icons.custom("check_circle", "✅")
+            + f" Preferred language set to **{language}**. "
             "Future versions will use this for localization.",
             ephemeral=True,
         )

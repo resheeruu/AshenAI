@@ -12,7 +12,7 @@ from discord import app_commands
 from discord import ui
 from discord.ext import commands
 
-from core import db, gateway, personalities, limits
+from core import db, gateway, icons, personalities, limits
 from bot.commands import scope_for
 from bot import chat
 
@@ -48,7 +48,8 @@ class CodeModal(ui.Modal, title="Code Helper"):
         user_text = self.code.value.strip()
         if not user_text:
             await interaction.response.send_message(
-                "❌ No code/error provided.", ephemeral=True
+                icons.custom("x_circle", "❌") + " No code/error provided.",
+                ephemeral=True,
             )
             return
         await interaction.response.defer()
@@ -59,7 +60,9 @@ class CodeModal(ui.Modal, title="Code Helper"):
                 raise chat.UserError(blocked)
             setup = await chat.load_setup(uid)
         except chat.UserError as e:
-            await interaction.followup.send(f"⚠️ {e}", ephemeral=True)
+            await interaction.followup.send(
+                icons.custom("warn", "⚠️") + f" {e}", ephemeral=True
+            )
             return
         system, _ = await chat.build_system(
             self.bot, uid, scope_for(interaction.channel_id), setup
@@ -82,8 +85,10 @@ class CodeModal(ui.Modal, title="Code Helper"):
         result = raw[:1900] if raw else "(no response)"
         # Add a reminder about testing generated code/SQL
         final = (
-            f"🤖 **Result:**\n```{result}```\n\n"
-            "⚠️ **Important:** Generated code and SQL should be read and tested "
+            icons.custom("model", "🤖")
+            + f" **Result:**\n```{result}```\n\n"
+            + icons.custom("warn", "⚠️")
+            + " **Important:** Generated code and SQL should be read and tested "
             "before use, especially anything that deletes or changes data."
         )
         await interaction.followup.send(final, ephemeral=True)

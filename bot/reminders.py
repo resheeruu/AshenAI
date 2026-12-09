@@ -13,7 +13,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core import db, qotd, personalities
+from core import db, icons, qotd, personalities
 
 log = logging.getLogger("ashen.reminders")
 
@@ -66,7 +66,8 @@ class RemindersCog(commands.Cog):
         due = int(time.time()) + days * 86400
         await add_reminder(uid, front, back, due, days)
         await interaction.response.send_message(
-            f"⏰ Reminder set: `{front}` — due in **{days}** day(s).",
+            icons.custom("clock", "⏰")
+            + f" Reminder set: `{front}` {icons.custom('bullet', '—')} due in **{days}** day(s).",
             ephemeral=True,
         )
 
@@ -81,10 +82,12 @@ class RemindersCog(commands.Cog):
             )
             return
         lines = [f"**Your reminders:**"]
+        bullet = icons.custom("bullet", "•")
+        separator = icons.custom("bullet", "—")
         for r in reminders:
             due = time.strftime("%Y-%m-%d", time.gmtime(r["next_due"]))
-            back_part = f" — {r['back']}" if r.get("back") else ""
-            lines.append(f"• **{r['front']}** (due {due}){back_part}")
+            back_part = f" {separator} {r['back']}" if r.get("back") else ""
+            lines.append(f"{bullet} **{r['front']}** (due {due}){back_part}")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
 

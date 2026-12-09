@@ -10,7 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from core import db, limits, personalities
+from core import db, icons, limits, personalities
 from bot.commands import scope_for
 from bot import chat
 
@@ -43,10 +43,13 @@ class ProfilesCog(commands.Cog):
                 )
                 return
             lines = [f"**Your profiles:**"]
+            bullet = icons.custom("bullet", "•")
+            separator = icons.custom("bullet", "—")
             for r in rows:
                 created = time.strftime("%Y-%m-%d", time.gmtime(r["created_at"]))
                 lines.append(
-                    f"• **{r['name']}** — {r['provider']}/{r['model']} ({r['personality']}) — saved {created}"
+                    f"{bullet} **{r['name']}** {separator} {r['provider']}/{r['model']} "
+                    f"({r['personality']}) {separator} saved {created}"
                 )
             await interaction.response.send_message("\n".join(lines), ephemeral=True)
             return
@@ -54,7 +57,9 @@ class ProfilesCog(commands.Cog):
         # action == "use"
         if not name:
             await interaction.response.send_message(
-                "❌ Please specify which profile to use.", ephemeral=True
+                icons.custom("x_circle", "❌")
+                + " Please specify which profile to use.",
+                ephemeral=True,
             )
             return
 
@@ -65,7 +70,8 @@ class ProfilesCog(commands.Cog):
         )
         if not row:
             await interaction.response.send_message(
-                f"❌ No profile named **{name}**. Use `/profile list` to see your profiles.",
+                icons.custom("x_circle", "❌")
+                + f" No profile named **{name}**. Use `/profile list` to see your profiles.",
                 ephemeral=True,
             )
             return
@@ -76,7 +82,8 @@ class ProfilesCog(commands.Cog):
             (row["personality"], row["custom_prompt"], uid),
         )
         await interaction.response.send_message(
-            f"🔀 Switched to profile **{name}** ({row['provider']}/{row['model']}).",
+            icons.custom("refresh", "🔀")
+            + f" Switched to profile **{name}** ({row['provider']}/{row['model']}).",
             ephemeral=True,
         )
 
@@ -105,7 +112,7 @@ class ProfilesCog(commands.Cog):
             (uid, name, provider, model, personality, custom_prompt, int(time.time())),
         )
         await interaction.response.send_message(
-            f"📁 Profile **{name}** created.", ephemeral=True
+            icons.custom("doc", "📁") + f" Profile **{name}** created.", ephemeral=True
         )
 
 

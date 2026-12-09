@@ -5,6 +5,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import discord
+
 from bot.commands import AshenCog
 
 
@@ -302,6 +304,28 @@ class DiscordStartupTests(unittest.TestCase):
         self.assertFalse(bot.intents.presences)
         self.assertIsNotNone(bot.tree.on_error)
         asyncio.run(bot.close())
+
+    def test_on_ready_sets_custom_profile_status(self):
+        import main
+
+        bot = object.__new__(main.AshenBot)
+        bot._connection = SimpleNamespace(user=None)
+        change_presence = AsyncMock()
+        with (
+            patch.object(
+                main.status_extras, "random_status_thought", return_value="I'm tired."
+            ),
+            patch.object(main, "config", SimpleNamespace(BIFROST_URL="")),
+            patch.object(bot, "change_presence", change_presence, create=True),
+        ):
+            asyncio.run(main.AshenBot.on_ready(bot))
+
+        change_presence.assert_awaited_once()
+        kwargs = change_presence.await_args.kwargs
+        activity = kwargs["activity"]
+        self.assertIsInstance(activity, discord.CustomActivity)
+        self.assertEqual(activity.name, "I'm tired.")
+        self.assertEqual(activity.to_dict()["state"], "I'm tired.")
 
     def test_shared_nekos_client_closed_on_shutdown(self):
         import main

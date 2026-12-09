@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import struct
 import tempfile
 import unittest
@@ -11,7 +10,7 @@ from pathlib import Path
 
 import discord
 
-from core import icons
+from core import icons, insights
 from scripts.upload_emojis import key_for_filename, markup, payload_for_file, wanted
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,7 +41,44 @@ class IconRenderingTests(unittest.TestCase):
             self.assertEqual(icons.load(broken), 0)
         self.assertEqual(icons.md("arrow_right"), "->")
 
-    def test_custom_emoji_markup_partial_and_sparkline(self):
+    def test_custom_emoji_prefers_uploaded_assets_and_preserves_fallbacks(self):
+        icons._map = {"check": "<:ai_check:1234567890123>"}
+
+        self.assertEqual(icons.custom("check", "✓"), "<:ai_check:1234567890123>")
+        self.assertEqual(icons.custom("x", "✕"), "✕")
+        self.assertEqual(
+            icons.custom_prefix("check", "✓"),
+            "<:ai_check:1234567890123> ",
+        )
+        self.assertEqual(icons.custom_prefix("x", "✕"), "✕ ")
+        uploaded = icons.emoji("check", "✓")
+        self.assertIsInstance(uploaded, discord.PartialEmoji)
+        self.assertEqual(uploaded.name, "ai_check")
+        self.assertEqual(uploaded.id, 1234567890123)
+        self.assertEqual(icons.emoji("x", "✕"), "✕")
+
+    def test_animated_custom_emoji_markup_and_partial(self):
+        icons._map = {"check": "<a:ai_check:1234567890123>"}
+
+        markup = icons.custom("check", "✓")
+        uploaded = icons.emoji("check", "✓")
+
+        self.assertEqual(markup, "<a:ai_check:1234567890123>")
+        self.assertIsInstance(uploaded, discord.PartialEmoji)
+        self.assertTrue(uploaded.animated)
+        self.assertEqual(uploaded.name, "ai_check")
+        self.assertEqual(uploaded.id, 1234567890123)
+
+    def test_empty_map_preserves_original_unicode_fallbacks(self):
+        icons._map = {}
+
+        self.assertEqual(icons.custom("check", "✓"), "✓")
+        self.assertEqual(icons.custom_prefix("check_circle", "✅"), "✅ ")
+        self.assertEqual(icons.emoji("x", "✕"), "✕")
+        self.assertEqual(
+            insights.sparkline([0, 4, 8]),
+            insights.BARS[0] + insights.BARS[4] + insights.BARS[7],
+        )
         with tempfile.TemporaryDirectory() as tmp:
             map_path = Path(tmp) / "emoji_map.json"
             mapping = {
@@ -68,6 +104,22 @@ class IconRenderingTests(unittest.TestCase):
         self.assertEqual(spark.count("<:"), 4)
         self.assertIn("<:ai_bar_1:1234567890001>", spark)
         self.assertIn("<:ai_bar_8:1234567890008>", spark)
+
+    def test_insights_sparkline_uses_custom_bars_when_all_are_available(self):
+        values = [0, 4, 8]
+        icons._map = {
+            f"bar_{i}": f"<a:ai_bar_{i}:{1234567890000 + i}>" for i in range(1, 9)
+        }
+
+        output = insights.sparkline(values)
+
+        self.assertIn("<a:ai_bar_1:1234567890001>", output)
+        self.assertIn("<a:ai_bar_5:1234567890005>", output)
+        self.assertIn("<a:ai_bar_8:1234567890008>", output)
+        self.assertNotIn(insights.BARS[0], output)
+        self.assertNotIn(insights.BARS[4], output)
+        self.assertNotIn(insights.BARS[7], output)
+        self.assertEqual(output.count("<a:"), len(values))
 
     def test_spark_ascii_fallback_and_empty_inputs(self):
         self.assertEqual(icons.spark([]), "")

@@ -20,6 +20,7 @@ from core import (
     db,
     gateway,
     history,
+    icons,
     insights,
     keyguard,
     limits,
@@ -27,7 +28,6 @@ from core import (
     personalities,
     provider_branding,
     starter,
-    status_extras,
     vault,
 )
 
@@ -138,7 +138,9 @@ class SetupModal(discord.ui.Modal):
             )
         except gateway.GatewayError as e:
             await interaction.followup.send(
-                f"❌ Test failed, nothing was saved.\n{e.user_message}", ephemeral=True
+                icons.custom("x_circle", "❌")
+                + f" Test failed, nothing was saved.\n{e.user_message}",
+                ephemeral=True,
             )
             return
         ct, nonce = vault.encrypt(key, uid, provider)
@@ -158,7 +160,8 @@ class SetupModal(discord.ui.Modal):
         await chat.record_usage(uid, provider, model, usage, "success")
         await insights.record_event(uid, "setup_completed")
         await interaction.followup.send(
-            f"✅ Key tested and saved (encrypted). You're set to **{provider_branding.provider_label(provider)} / {model}**.\n"
+            icons.custom("check_circle", "✅")
+            + f" Key tested and saved (encrypted). You're set to **{provider_branding.provider_label(provider)} / {model}**.\n"
             "The test used a few tokens on your provider account. Try `/chat` now.",
             ephemeral=True,
         )
@@ -301,20 +304,26 @@ class OpenRouterPicker(discord.ui.View):
         self.bot = bot
 
         paste = discord.ui.Button(
-            label="Paste API key", style=discord.ButtonStyle.primary, emoji="🔑"
+            label="Paste API key",
+            style=discord.ButtonStyle.primary,
+            emoji=icons.emoji("key", "🔑"),
         )
         paste.callback = self.on_paste_key
         self.add_item(paste)
 
         oauth = discord.ui.Button(
-            label="Connect with OAuth", style=discord.ButtonStyle.success, emoji="🔗"
+            label="Connect with OAuth",
+            style=discord.ButtonStyle.success,
+            emoji=icons.emoji("link", "🔗"),
         )
         oauth.callback = self.on_oauth
         self.add_item(oauth)
 
         if connected:
             disconnect = discord.ui.Button(
-                label="Disconnect OAuth", style=discord.ButtonStyle.danger, emoji="🗑️"
+                label="Disconnect OAuth",
+                style=discord.ButtonStyle.danger,
+                emoji=icons.emoji("trash", "🗑️"),
             )
             disconnect.callback = self.on_disconnect
             self.add_item(disconnect)
@@ -341,7 +350,8 @@ class OpenRouterPicker(discord.ui.View):
         gateway_url = (config.OPENROUTER_OAUTH_GATEWAY_URL or "").rstrip("/")
         if not gateway_url:
             await interaction.followup.send(
-                "❌ The OAuth gateway isn't configured yet, so OAuth is unavailable.\n"
+                icons.custom_prefix("x_circle", "❌")
+                + "The OAuth gateway isn't configured yet, so OAuth is unavailable.\n"
                 "Set `OPENROUTER_OAUTH_GATEWAY_URL` and redeploy the worker, or "
                 "choose **Paste API key** instead.",
                 ephemeral=True,
@@ -365,7 +375,8 @@ class OpenRouterPicker(discord.ui.View):
             # from the console (it contains no secrets).
             log.warning("oauth start failed for user %s: %s", uid, exc)
             await interaction.followup.send(
-                "❌ Couldn't reach the OAuth gateway. Try again in a moment, or "
+                icons.custom_prefix("x_circle", "❌")
+                + "Couldn't reach the OAuth gateway. Try again in a moment, or "
                 "choose **Paste API key**.",
                 ephemeral=True,
             )
@@ -374,7 +385,8 @@ class OpenRouterPicker(discord.ui.View):
         auth_url = data.get("authUrl")
         if not auth_url or not str(auth_url).startswith("https://"):
             await interaction.followup.send(
-                "❌ The gateway didn't return a usable authorization link. "
+                icons.custom_prefix("x_circle", "❌")
+                + "The gateway didn't return a usable authorization link. "
                 "Choose **Paste API key** instead.",
                 ephemeral=True,
             )
@@ -421,8 +433,11 @@ class OpenRouterPicker(discord.ui.View):
 
         if cleared:
             msg = (
-                "🔓 OpenRouter OAuth disconnected. Your saved key, if any, is "
-                "untouched — remove it with `/revoke`."
+                icons.custom_prefix("lock", "🔓")
+                + "OpenRouter OAuth disconnected. Your saved key, if any, is "
+                "untouched "
+                + icons.custom("bullet", "—")
+                + " remove it with `/revoke`."
             )
         else:
             msg = "You don't have an OpenRouter OAuth connection to disconnect."
@@ -440,7 +455,9 @@ class StarterView(discord.ui.View):
         self.bot = bot
 
     @discord.ui.button(
-        label="Continue with starter", style=discord.ButtonStyle.primary, emoji="✅"
+        label="Continue with starter",
+        style=discord.ButtonStyle.primary,
+        emoji=icons.emoji("check_circle", "✅"),
     )
     async def consent(self, interaction: discord.Interaction, _button):
         await starter.set_consent(interaction.user.id)
@@ -450,7 +467,9 @@ class StarterView(discord.ui.View):
         )
 
     @discord.ui.button(
-        label="Use my own key", style=discord.ButtonStyle.secondary, emoji="🔑"
+        label="Use my own key",
+        style=discord.ButtonStyle.secondary,
+        emoji=icons.emoji("key", "🔑"),
     )
     async def own_key(self, interaction: discord.Interaction, _button):
         await interaction.response.send_message(
@@ -469,7 +488,8 @@ class FeedbackModal(discord.ui.Modal):
         self.text = discord.ui.TextInput(
             label="Suggestion or bug report",
             style=discord.TextStyle.paragraph,
-            placeholder="What worked, what broke, what you wish it did…",
+            placeholder="What worked, what broke, what you wish it did"
+            + icons.custom("dots", "…"),
             min_length=3,
             max_length=1000,
         )
@@ -498,12 +518,15 @@ class FeedbackModal(discord.ui.Modal):
                 owner = interaction.client.get_user(config.OWNER_ID)
                 if owner:
                     await owner.send(
-                        f"💬 Feedback from {interaction.user} (`{uid}`):\n{text[:800]}"
+                        icons.custom("chat", "💬")
+                        + f" Feedback from {interaction.user} (`{uid}`):\n{text[:800]}"
                     )
             except discord.HTTPException:
                 pass  # owner has DMs closed; the row is saved either way
         await interaction.response.send_message(
-            "✅ Thank you! Saved and sent to the bot owner.", ephemeral=True
+            icons.custom_prefix("check_circle", "✅")
+            + "Thank you! Saved and sent to the bot owner.",
+            ephemeral=True,
         )
 
     async def on_error(self, interaction: discord.Interaction, error: Exception):
@@ -837,7 +860,7 @@ class AshenCog(commands.Cog):
         )
         label = provider_branding.provider_label(provider.value)
         msg = (
-            f"🗑️ Your **{label}** key was deleted."
+            icons.custom("trash", "🗑️") + f" Your **{label}** key was deleted."
             if n
             else f"You had no **{label}** key saved."
         )
@@ -869,7 +892,9 @@ class AshenCog(commands.Cog):
         ):
             await db.execute(sql, (uid,))
         await interaction.response.send_message(
-            "✅ Everything about you was deleted.", ephemeral=True
+            icons.custom_prefix("check_circle", "✅")
+            + "Everything about you was deleted.",
+            ephemeral=True,
         )
 
     @app_commands.command(
@@ -919,13 +944,15 @@ class AshenCog(commands.Cog):
         )
         if days.value == 0:
             await interaction.response.send_message(
-                "🗄️ Your chat history is now kept forever (until you delete it with `/deletedata`).",
+                icons.custom("doc", "🗄️")
+                + " Your chat history is now kept forever (until you delete it with `/deletedata`).",
                 ephemeral=True,
             )
             return
         removed = await history.purge_user(uid)
         await interaction.response.send_message(
-            f"🗄️ History kept for **{days.value} days**, older messages deleted automatically every day. "
+            icons.custom("doc", "🗄️")
+            + f" History kept for **{days.value} days**, older messages deleted automatically every day. "
             f"Removed {removed} old message(s) now.",
             ephemeral=True,
         )
@@ -962,7 +989,8 @@ class AshenCog(commands.Cog):
                 (uid, int(tokens), int(time.time())),
             )
             await interaction.response.send_message(
-                f"✅ Monthly budget set to **{int(tokens):,} tokens** (estimate). I warn at 80% and stop at 100%. "
+                icons.custom("check_circle", "✅")
+                + f" Monthly budget set to **{int(tokens):,} tokens** (estimate). I warn at 80% and stop at 100%. "
                 "Real cost is on your provider's dashboard.",
                 ephemeral=True,
             )
@@ -1031,7 +1059,12 @@ class AshenCog(commands.Cog):
             and await self.auto_thread_on(interaction.guild_id)
         ):
             try:
-                thinking = await interaction.followup.send("💭 Thinking…", wait=True)
+                thinking = await interaction.followup.send(
+                    icons.custom("dots", "💭")
+                    + " Thinking"
+                    + icons.custom("dots", "…"),
+                    wait=True,
+                )
                 thread = await thinking.create_thread(
                     name=message[:50], auto_archive_duration=1440
                 )
@@ -1086,7 +1119,8 @@ class AshenCog(commands.Cog):
             (interaction.guild_id, mode.value),
         )
         note = (
-            "✅ Each `/chat` in a normal channel now opens a thread named after your message. "
+            icons.custom_prefix("check_circle", "✅")
+            + "Each `/chat` in a normal channel now opens a thread named after your message. "
             "I need the Create Public Threads permission."
             if mode.value
             else "Threads are off; `/chat` answers directly in the channel."
@@ -1099,7 +1133,8 @@ class AshenCog(commands.Cog):
     async def reset_cmd(self, interaction: discord.Interaction):
         await history.clear(interaction.user.id, scope_for(interaction.channel_id))
         await interaction.response.send_message(
-            "🧹 Conversation cleared for this channel.", ephemeral=True
+            icons.custom("trash", "🧹") + " Conversation cleared for this channel.",
+            ephemeral=True,
         )
 
     @app_commands.command(
@@ -1133,7 +1168,9 @@ class AshenCog(commands.Cog):
                 else await chat.load_key(uid, prov_b)
             )
         except chat.UserError as e:
-            await interaction.followup.send(f"⚠️ {e}", ephemeral=True)
+            await interaction.followup.send(
+                icons.custom("warn", "⚠️") + f" {e}", ephemeral=True
+            )
             return
         msgs = [
             {"role": "system", "content": a["system"]},
@@ -1152,7 +1189,7 @@ class AshenCog(commands.Cog):
                 await chat.record_usage(
                     uid, provider, model, None, "failed", error_status=e.status
                 )
-                return f"❌ {e.user_message}"
+                return icons.custom("x_circle", "❌") + f" {e.user_message}"
 
         ta, tb = await asyncio.gather(
             run(a["provider"], a["model"], a["key"]),
@@ -1215,7 +1252,11 @@ class AshenCog(commands.Cog):
             lines.append("")
             lines.append("**Your ratings** (private to you):")
             for r in rated:
-                face = "👍" if r["avg"] > 0 else "👎"
+                face = (
+                    icons.custom("check", "👍")
+                    if r["avg"] > 0
+                    else icons.custom("x", "👎")
+                )
                 lines.append(
                     f"-# {face} {provider_branding.provider_label(str(r['provider']))} / {r['model']}: "
                     f"{r['avg']:+.1f} from {r['n']} rating(s)"
@@ -1245,7 +1286,7 @@ class AshenCog(commands.Cog):
             text = text[:7_000_000] + "\n\n(truncated: too large for one file)"
             data = text.encode("utf-8")
         await interaction.response.send_message(
-            "📄 Your conversation, yours to keep:",
+            icons.custom("doc", "📄") + " Your conversation, yours to keep:",
             file=discord.File(io.BytesIO(data), filename="ashenai-chat.md"),
             ephemeral=True,
         )
@@ -1269,7 +1310,9 @@ class AshenCog(commands.Cog):
             (interaction.guild_id, interaction.channel_id),
         )
         await interaction.response.send_message(
-            "✅ I will only answer in this channel (and its threads).", ephemeral=True
+            icons.custom("check_circle", "✅")
+            + " I will only answer in this channel (and its threads).",
+            ephemeral=True,
         )
 
     @app_commands.command(
@@ -1288,7 +1331,8 @@ class AshenCog(commands.Cog):
             (interaction.guild_id,),
         )
         await interaction.response.send_message(
-            "✅ Channel restriction removed.", ephemeral=True
+            icons.custom("check_circle", "✅") + " Channel restriction removed.",
+            ephemeral=True,
         )
 
     @app_commands.command(
@@ -1322,7 +1366,9 @@ class AshenCog(commands.Cog):
             if mode.value
             else "Key guard is off."
         )
-        await interaction.response.send_message(f"🔒 {note}", ephemeral=True)
+        await interaction.response.send_message(
+            icons.custom("lock", "🔒") + f" {note}", ephemeral=True
+        )
 
     # ----- insights -----
 
@@ -1377,7 +1423,8 @@ class AshenCog(commands.Cog):
             )
         tip_list = insights.tips(s)
         if tip_list:
-            lines += ["", "**Tips**"] + [f"• {t}" for t in tip_list]
+            bullet = icons.custom("bullet", "•")
+            lines += ["", "**Tips**"] + [f"{bullet} {t}" for t in tip_list]
         lines += [
             "",
             "-# Tokens appear only when your provider reports them. Your real bill is on your provider's dashboard.",
@@ -1403,7 +1450,20 @@ class AshenCog(commands.Cog):
             "**Last 7 days**",
             f"Active users: {s['active_users']}  |  Requests: {s['requests']}  |  Error rate: {err}",
             f"Speed (successful replies): median {p50}, slowest 5% {p95}",
-            f"Funnel: started setup {f['setup_started']} → finished {f['setup_completed']} → chatted {f['chatted']} → came back on another day {f['returned']}",
+            "Funnel: started setup "
+            + str(f["setup_started"])
+            + " "
+            + icons.custom("arrow_right", "→")
+            + " finished "
+            + str(f["setup_completed"])
+            + " "
+            + icons.custom("arrow_right", "→")
+            + " chatted "
+            + str(f["chatted"])
+            + " "
+            + icons.custom("arrow_right", "→")
+            + " came back on another day "
+            + str(f["returned"]),
             f"Memory in use by the bot: {mem if mem is not None else 'n/a'} MB",
             "",
         ]
@@ -1494,11 +1554,9 @@ class AshenCog(commands.Cog):
         name="status", description="Bot, gateway, and owner-global status"
     )
     async def status_cmd(self, interaction: discord.Interaction):
-        await self._send_status(interaction, random_extras=True)
+        await self._send_status(interaction)
 
-    async def _send_status(
-        self, interaction: discord.Interaction, *, random_extras: bool = False
-    ):
+    async def _send_status(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         started = getattr(interaction.client, "started_at", time.time())
         secs = max(0, int(time.time() - started))
@@ -1534,7 +1592,8 @@ class AshenCog(commands.Cog):
                     gw = f"Bifrost answering (HTTP {resp.status})"
             except Exception:
                 gw = (
-                    "⚠️ Bifrost is NOT answering. Check it is running, or set "
+                    icons.custom("warn", "⚠️")
+                    + " Bifrost is NOT answering. Check it is running, or set "
                     "BIFROST_URL empty in .env for direct mode."
                 )
         else:
@@ -1548,7 +1607,12 @@ class AshenCog(commands.Cog):
         ]
         if my_provider:
             lines.append(
-                f"**Your provider:** {provider_branding.provider_label(my_provider)} · {my_model}"
+                "**Your provider:** "
+                + provider_branding.provider_label(my_provider)
+                + " "
+                + icons.custom("bullet", "·")
+                + " "
+                + str(my_model)
             )
         if failed:
             top_status = top_failure["error_status"] if top_failure else None
@@ -1575,11 +1639,6 @@ class AshenCog(commands.Cog):
                 "",
                 "-# Users without personal providers use the global free option.",
                 "-# Users with personal providers configured use their own keys.",
-            ]
-        if random_extras:
-            lines += [
-                "",
-                status_extras.random_status_thought(),
             ]
         await interaction.followup.send("\n".join(lines), ephemeral=True)
 
@@ -1631,7 +1690,8 @@ class AshenCog(commands.Cog):
         )
         e.add_field(
             name="Privacy",
-            value="🔒 Private key window.\nEncrypted; never shown again.\nServer admins cannot see it.",
+            value=icons.custom("lock", "🔒")
+            + " Private key window.\nEncrypted; never shown again.\nServer admins cannot see it.",
             inline=False,
         )
         e.set_footer(
@@ -1657,8 +1717,9 @@ class AshenCog(commands.Cog):
         embed.description = (
             f"**{s['user_left']} of {s['user_limit']}** starter messages left today.\n"
             f"Shared capacity: **{s['global_left']}/{s['global_limit']}** left.\n"
-            "Resets at 00:00 UTC. Starter messages go to services chosen by the bot owner — "
-            "do not share private information."
+            "Resets at 00:00 UTC. Starter messages go to services chosen by the bot owner "
+            + icons.custom("bullet", "—")
+            + " do not share private information."
         )
         if s["consent"]:
             await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -1752,7 +1813,8 @@ class AshenCog(commands.Cog):
             removed = " and I removed it" if deleted else ""
             try:
                 await message.channel.send(
-                    f"🔒 {message.author.mention}, that looked like a secret key{removed}. If it was real, "
+                    icons.custom("lock", "🔒")
+                    + f" {message.author.mention}, that looked like a secret key{removed}. If it was real, "
                     "**delete it at your provider now** and make a new one. Use `/setup` to give me a key privately.",
                     allowed_mentions=discord.AllowedMentions(users=[message.author]),
                 )
@@ -1834,7 +1896,8 @@ class CatchupView(discord.ui.View):
         try:
             await interaction.response.edit_message(
                 content=(
-                    f"📜 **Catch-up summary** (of {total_chars} chars)\n\n"
+                    icons.custom("doc", "📜")
+                    + f" **Catch-up summary** (of {total_chars} chars)\n\n"
                     f"{summary}\n\n"
                     f"_Summarized from {self.count} messages (excluding bots)._"
                 ),
@@ -1844,7 +1907,8 @@ class CatchupView(discord.ui.View):
             # If edit failed (e.g., already deleted), try followup
             try:
                 await interaction.followup.send(
-                    f"📜 **Catch-up summary** (of {total_chars} chars)\n\n{summary}",
+                    icons.custom("doc", "📜")
+                    + f" **Catch-up summary** (of {total_chars} chars)\n\n{summary}",
                     ephemeral=True,
                 )
             except discord.HTTPException:
@@ -1854,7 +1918,7 @@ class CatchupView(discord.ui.View):
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.edit_message(
-            content="❌ Catch-up summary cancelled.",
+            content=icons.custom("x_circle", "❌") + " Catch-up summary cancelled.",
             view=None,
         )
         self.stop()
@@ -1925,7 +1989,7 @@ class ModelSelectorView(discord.ui.View):
         self.options = self._build_options()
         self.children[0].options = self.options
         embed = discord.Embed(
-            title="✅ Model Selected",
+            title=icons.custom("check_circle", "✅") + " Model Selected",
             description=f"Your model is now set to **{selected_value}**",
             color=EMBER,
         )
@@ -1937,7 +2001,7 @@ class ModelSelectorView(discord.ui.View):
             self.options = self._build_options()
             self.children[0].options = self.options
         embed = discord.Embed(
-            title="📚 Model Catalog",
+            title=icons.custom("doc", "📚") + " Model Catalog",
             description=f"Page {self.page + 1} - Browse models",
             color=EMBER,
         )
@@ -1954,7 +2018,7 @@ class ModelSelectorView(discord.ui.View):
             self.options = self._build_options()
             self.children[0].options = self.options
         embed = discord.Embed(
-            title="📚 Model Catalog",
+            title=icons.custom("doc", "📚") + " Model Catalog",
             description=f"Page {self.page + 1} - Browse models",
             color=EMBER,
         )
@@ -1970,26 +2034,42 @@ class ModelSelectorView(discord.ui.View):
         self.options = self._build_options()
         self.children[0].options = self.options
         embed = discord.Embed(
-            title="📚 Model Catalog",
+            title=icons.custom("doc", "📚") + " Model Catalog",
             description="Live catalog refreshed",
             color=EMBER,
         )
         self.children[0].placeholder = "Select model"
         await interaction.response.edit_message(embed=embed, view=self)
 
-    @discord.ui.button(label="◀ Prev", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(
+        label="Prev",
+        emoji=icons.emoji("arrow_left", "◀"),
+        style=discord.ButtonStyle.secondary,
+    )
     async def previous_button(self, interaction, button):
         await self.on_previous(interaction)
 
-    @discord.ui.button(label="Next ▶", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(
+        label="Next",
+        emoji=icons.emoji("arrow_right", "▶"),
+        style=discord.ButtonStyle.secondary,
+    )
     async def next_button(self, interaction, button):
         await self.on_next(interaction)
 
-    @discord.ui.button(label="🔄 Refresh", style=discord.ButtonStyle.success)
+    @discord.ui.button(
+        label="Refresh",
+        emoji=icons.emoji("refresh", "🔄"),
+        style=discord.ButtonStyle.success,
+    )
     async def refresh_button(self, interaction, button):
         await self.on_refresh(interaction)
 
-    @discord.ui.button(label="✅ Set Model", style=discord.ButtonStyle.primary)
+    @discord.ui.button(
+        label="Set Model",
+        emoji=icons.emoji("check_circle", "✅"),
+        style=discord.ButtonStyle.primary,
+    )
     async def set_model_button(self, interaction, button):
         select = self.children[0]
         if select.values:

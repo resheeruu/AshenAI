@@ -13,6 +13,7 @@ from core import (
     db,
     gateway,
     history,
+    icons,
     limits,
     personalities,
     provider_branding,
@@ -57,7 +58,7 @@ async def report_gateway_error(send, thinking, message: str) -> None:
     abstraction decides. The public placeholder is removed on success and
     reused as a fallback if the private send fails.
     """
-    content = f"❌ {message}"
+    content = f"{icons.custom('x_circle', '❌')} {message}"
     try:
         await send(content, ephemeral=True)
     except Exception:  # noqa: BLE001 - fall back to the placeholder message
@@ -525,23 +526,25 @@ async def stream_to_discord(
                     for mid in parts[1:-1]:
                         await send(mid)
                     buf = parts[-1]
-                cur = await send("…")
+                cur = await send(icons.custom("dots", "…"))
                 last = time.monotonic()
             now = time.monotonic()
             if now - last >= EDIT_EVERY and buf.strip():
-                await cur.edit(content=buf + " ▌")
+                await cur.edit(content=buf + " " + icons.custom("cursor", "▌"))
                 last = now
     finally:
         await (
             agen.aclose()
         )  # leaving the HTTP request makes the provider stop generating
     if stopped and full:
-        final = (buf.strip() or "…") + " *(stopped)*"
+        final = (buf.strip() or icons.custom("dots", "…")) + " *(stopped)*"
     elif stopped:
-        final = "⏹️ Stopped before any text arrived."
+        final = icons.custom("stop", "⏹️") + " Stopped before any text arrived."
     else:
         final = buf.strip() or (
-            "(The model returned an empty reply.)" if not full else "…"
+            "(The model returned an empty reply.)"
+            if not full
+            else icons.custom("dots", "…")
         )
     await cur.edit(content=final + footer, view=view)
     return "".join(full), usage, cur
@@ -562,7 +565,10 @@ async def answer(
     thinking=None,
 ):
     if user_id in bot.busy:
-        await send("⏳ I'm still answering your previous message.", ephemeral=True)
+        await send(
+            icons.custom("clock", "⏳") + " I'm still answering your previous message.",
+            ephemeral=True,
+        )
         return
     bot.busy.add(user_id)
     stop = asyncio.Event()
@@ -590,7 +596,7 @@ async def _answer(
         setup = await load_setup(user_id)
         check_starter_input(setup, user_text)
     except UserError as e:
-        await send(f"⚠️ {e}", ephemeral=True)
+        await send(f"{icons.custom('warn', '⚠️')} {e}", ephemeral=True)
         return
 
     setup["system"], has_lore = await build_system(bot, user_id, scope, setup)
@@ -609,15 +615,23 @@ async def _answer(
             added_user = True
         past = await history.recent(user_id, scope, history_limit(setup))
         if not past:
-            await send("⚠️ Nothing to continue yet. Start with `/chat`.", ephemeral=True)
+            await send(
+                icons.custom("warn", "⚠️")
+                + " Nothing to continue yet. Start with `/chat`.",
+                ephemeral=True,
+            )
             return
         msgs = [{"role": "system", "content": setup["system"]}] + past
 
     if thinking is None:
-        thinking = await send("💭 Thinking…")
+        thinking = await send(
+            icons.custom("dots", "💭") + " Thinking" + icons.custom("dots", "…")
+        )
     footer = f"\n-# {provider_branding.provider_label(provider)} / {model}"
     if has_lore:
-        footer += "\n-# 📜 this server has custom instructions"
+        footer += (
+            "\n-# " + icons.custom("doc", "📜") + " this server has custom instructions"
+        )
     warning = await limits.warning(user_id)
     if warning:
         footer += f"\n-# {warning}"
@@ -654,7 +668,11 @@ async def _answer(
             fb_key = fallback["key"]
             fb_footer = f"\n-# {fb_provider}/{fb_model}"
             if has_lore:
-                fb_footer += "\n-# 📜 this server has custom instructions"
+                fb_footer += (
+                    "\n-# "
+                    + icons.custom("doc", "📜")
+                    + " this server has custom instructions"
+                )
             if warning:
                 fb_footer += f"\n-# {warning}"
             try:
@@ -745,7 +763,7 @@ async def simple_reply(bot, user_id, scope, user_text, system) -> str:
             error_status=e.status,
         )
         raise
-    text = text.strip() or "…"
+    text = text.strip() or icons.custom("dots", "…")
     await history.add(user_id, scope, "assistant", text)
     await record_usage(user_id, setup["provider"], setup["model"], usage, "success")
     return text
@@ -786,7 +804,7 @@ class RegenBtn(
         super().__init__(
             discord.ui.Button(
                 label="Regenerate",
-                emoji="🔄",
+                emoji=icons.emoji("refresh", "🔄"),
                 style=discord.ButtonStyle.secondary,
                 custom_id=f"{PREFIX}:regen:{owner}:{scope}",
             )
@@ -818,7 +836,7 @@ class ShorterBtn(
         super().__init__(
             discord.ui.Button(
                 label="Shorter",
-                emoji="✂️",
+                emoji=icons.emoji("shorter", "✂️"),
                 style=discord.ButtonStyle.secondary,
                 custom_id=f"{PREFIX}:shorter:{owner}:{scope}",
             )
@@ -850,7 +868,7 @@ class MoreBtn(
         super().__init__(
             discord.ui.Button(
                 label="Continue",
-                emoji="➕",
+                emoji=icons.emoji("plus", "➕"),
                 style=discord.ButtonStyle.secondary,
                 custom_id=f"{PREFIX}:more:{owner}:{scope}",
             )
@@ -882,7 +900,7 @@ class DeleteBtn(
         super().__init__(
             discord.ui.Button(
                 label="Delete",
-                emoji="🗑️",
+                emoji=icons.emoji("trash", "🗑️"),
                 style=discord.ButtonStyle.danger,
                 custom_id=f"{PREFIX}:del:{owner}:{scope}",
             )
@@ -900,7 +918,9 @@ class DeleteBtn(
         except discord.HTTPException:
             try:
                 await interaction.edit_original_response(
-                    content="🗑️ Removed.", embed=None, view=None
+                    content=icons.custom("trash", "🗑️") + " Removed.",
+                    embed=None,
+                    view=None,
                 )
             except discord.HTTPException:
                 pass
@@ -916,7 +936,7 @@ class RateUpBtn(
         super().__init__(
             discord.ui.Button(
                 label="Good",
-                emoji="👍",
+                emoji=icons.emoji("check", "👍"),
                 style=discord.ButtonStyle.success,
                 custom_id=f"{PREFIX}:up:{owner}:{msg_id}",
             )
@@ -936,8 +956,10 @@ class RateUpBtn(
             return
         provider, model = got
         await interaction.response.send_message(
-            f"👍 Rated **{provider_branding.provider_label(provider)} / {model}** — "
-            "see it in `/usage`.",
+            icons.custom("check", "👍")
+            + f" Rated **{provider_branding.provider_label(provider)} / {model}** "
+            + icons.custom("bullet", "—")
+            + " see it in `/usage`.",
             ephemeral=True,
         )
 
@@ -952,7 +974,7 @@ class RateDownBtn(
         super().__init__(
             discord.ui.Button(
                 label="Bad",
-                emoji="👎",
+                emoji=icons.emoji("x", "👎"),
                 style=discord.ButtonStyle.danger,
                 custom_id=f"{PREFIX}:down:{owner}:{msg_id}",
             )
@@ -972,8 +994,10 @@ class RateDownBtn(
             return
         provider, model = got
         await interaction.response.send_message(
-            f"👎 Rated **{provider_branding.provider_label(provider)} / {model}** — "
-            "see it in `/usage`.",
+            icons.custom("x", "👎")
+            + f" Rated **{provider_branding.provider_label(provider)} / {model}** "
+            + icons.custom("bullet", "—")
+            + " see it in `/usage`.",
             ephemeral=True,
         )
 
@@ -988,7 +1012,7 @@ class StopBtn(
         super().__init__(
             discord.ui.Button(
                 label="Stop",
-                emoji="⏹️",
+                emoji=icons.emoji("stop", "⏹️"),
                 style=discord.ButtonStyle.danger,
                 custom_id=f"{PREFIX}:stop:{owner}",
             )
@@ -1003,12 +1027,17 @@ class StopBtn(
         ev = interaction.client.stops.get(self.owner)
         if ev is None:
             await interaction.response.send_message(
-                "⏹️ That answer already finished.", ephemeral=True
+                icons.custom("stop", "⏹️") + " That answer already finished.",
+                ephemeral=True,
             )
             return
         ev.set()
         await interaction.response.send_message(
-            "⏹️ Stopping… I'll keep what's written so far.", ephemeral=True
+            icons.custom("stop", "⏹️")
+            + " Stopping"
+            + icons.custom("dots", "…")
+            + " I'll keep what's written so far.",
+            ephemeral=True,
         )
 
 
