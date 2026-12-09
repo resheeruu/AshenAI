@@ -116,3 +116,25 @@ class StarterGateTests(unittest.TestCase):
         with patch.object(starter.db, "fetchone", capped_fetchone):
             code, _ = asyncio.run(starter.check(123, now=1000))
         self.assertEqual(code, "user_limit")
+
+    def test_owner_stats_counts_requests_failures_and_hits(self):
+        async def fake_fetchone(sql, params=()):
+            if "JOIN user_keys" in sql:
+                return {"c": 4}
+            if "FROM events" in sql:
+                return {"c": 2 if params[0] == starter.EVENT_USER_LIMIT else 1}
+            if "COUNT(DISTINCT user_id)" in sql:
+                return {"c": 5}
+            if "status='success'" in sql:
+                return {"n": 8}
+            return {"n": 10}
+
+        with patch.object(starter.db, "fetchone", fake_fetchone):
+            s = asyncio.run(starter.owner_stats(now=1000))
+        self.assertEqual(s["requests"], 10)
+        self.assertEqual(s["failures"], 2)
+        self.assertEqual(s["people"], 5)
+        self.assertEqual(s["user_hits"], 2)
+        self.assertEqual(s["global_hits"], 1)
+        self.assertEqual(s["converted"], 4)
+        self.assertFalse(s["enabled"])

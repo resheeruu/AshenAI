@@ -245,5 +245,35 @@ class RevisionWebsiteTests(unittest.TestCase):
         self.assertIn('id="ai-check_circle"', sprite)
 
 
+class StarterWebsiteTests(unittest.TestCase):
+    def test_legal_pages_carry_the_starter_paragraphs(self):
+        privacy = (ROOT / "website" / "privacy.html").read_text(encoding="utf8")
+        terms = (ROOT / "website" / "terms.html").read_text(encoding="utf8")
+        self.assertIn("<h2>Starter allowance</h2>", privacy)
+        for phrase in ("Starter limits", "What we store for the starter", "Fair use"):
+            self.assertIn(phrase, privacy)
+        self.assertIn("<h2>Starter</h2>", terms)
+        self.assertIn("limited per person and in total each day", terms)
+
+    def test_pages_set_the_share_image_meta(self):
+        for name in (
+            "index.html",
+            "privacy.html",
+            "terms.html",
+            "status.html",
+            "commands.html",
+        ):
+            src = (ROOT / "website" / name).read_text(encoding="utf8")
+            self.assertIn("ashenai-social-preview-1200x630.png", src, name)
+            self.assertIn("twitter:card", src, name)
+
+    def test_commands_page_lists_starter_mode_and_ash(self):
+        src = (ROOT / "website" / "commands.html").read_text(encoding="utf8")
+        self.assertIn('command-name">/starter<', src)
+        self.assertIn('command-name">/mode<', src)
+        self.assertIn("ash &lt;action&gt;", src)
+        self.assertIn("ash help", src)
+
+
 if __name__ == "__main__":
     unittest.main()

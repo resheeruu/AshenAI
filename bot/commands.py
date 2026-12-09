@@ -1263,6 +1263,15 @@ class AshenCog(commands.Cog):
             f"**Today:** {n}/{config.DAILY_REQUEST_CAP} requests, {t:,}/{config.DAILY_TOKEN_CAP:,} tokens",
             "",
         ]
+        if starter.enabled():
+            st = await starter.status(uid)
+            lines += [
+                (
+                    f"**Starter today:** {st['user_used']}/{st['user_limit']} used, "
+                    f"{st['user_left']} left (shared {st['global_used']}/{st['global_limit']})"
+                ),
+                "",
+            ]
         for r in rows:
             tok = (
                 "n/a"
@@ -1492,8 +1501,15 @@ class AshenCog(commands.Cog):
             + " came back on another day "
             + str(f["returned"]),
             f"Memory in use by the bot: {mem if mem is not None else 'n/a'} MB",
-            "",
         ]
+        if starter.enabled():
+            st = await starter.owner_stats()
+            lines.append(
+                f"Starter today: {st['requests']} requests, {st['failures']} failed, "
+                f"{st['people']} people; limit hits {st['user_hits']} person / "
+                f"{st['global_hits']} shared; converted {st['converted']}"
+            )
+        lines.append("")
         for p in s["by_provider"][:6]:
             lines.append(f"-# {p['provider']}: {p['n']} requests, {p['failed']} failed")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
@@ -1687,7 +1703,11 @@ class AshenCog(commands.Cog):
         )
         e.add_field(
             name="Start",
-            value="`/setup`\nNo key? Global free `openrouter/free`.",
+            value=(
+                "`/setup`\n"
+                "`/starter` and `/mode` for the daily allowance\n"
+                "No key? Global free `openrouter/free`."
+            ),
             inline=False,
         )
         e.add_field(

@@ -85,6 +85,21 @@ class HelpStatusTests(unittest.TestCase):
         )
         self.assertIn("/model", tune.value)
 
+    def test_help_mentions_starter_and_mode(self):
+        from bot.commands import AshenCog
+
+        send = AsyncMock()
+        interaction = SimpleNamespace(response=SimpleNamespace(send_message=send))
+        cog = object.__new__(AshenCog)
+        cog.bot = object()
+
+        asyncio.run(AshenCog.help_cmd.callback(cog, interaction))
+
+        embed = send.await_args.kwargs["embed"]
+        start = next(f for f in embed.fields if f.name == "Start")
+        self.assertIn("/starter", start.value)
+        self.assertIn("/mode", start.value)
+
     def test_status_defers_and_shows_failure_hint(self):
         from bot.commands import AshenCog
 

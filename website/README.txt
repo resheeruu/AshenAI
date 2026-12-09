@@ -58,3 +58,15 @@ v2 source additions (from /sdcard/Download/ashenai v2)
                            32px favicon, 512px icons (dark/light/transparent),
                            ember mascot and 1200x630 social preview.
                            Palette: #121212 / #1E1E22 / #E9ECEF / #E8590C.
+
+Starter + share additions (Launch Plan D4/H1/G1)
+------------------------------------------------
+  privacy.html, terms.html The starter paragraphs from Launch Plan Part H1:
+                           starter allowance, limits, what we store for it,
+                           fair use. Required before a public launch (D7).
+  all pages                og:image / twitter:card meta pointing at
+                           brand/ashenai-social-preview-1200x630.png. The
+                           paths are relative: switch them to absolute
+                           https:// URLs once the site has a domain.
+  commands.html            /starter and /mode cards (Setup & Account) and the
+                           ash <action> card (Chat).

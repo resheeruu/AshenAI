@@ -80,6 +80,32 @@ class UsageReliabilityTests(unittest.TestCase):
         self.assertTrue(send.await_args.kwargs["ephemeral"])
         self.assertTrue(send.await_args.args[0].startswith("**Today:**"))
 
+    def test_usage_shows_starter_line_when_starter_is_on(self):
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
+            followup=SimpleNamespace(send=send),
+        )
+        cog = object.__new__(AshenCog)
+        st = {
+            "user_used": 3,
+            "user_limit": 10,
+            "user_left": 7,
+            "global_used": 40,
+            "global_limit": 200,
+        }
+        with (
+            patch("bot.commands.limits.today", AsyncMock(return_value=(0, 0))),
+            patch("bot.commands.db.fetchall", AsyncMock(return_value=[])),
+            patch("bot.commands.starter.enabled", return_value=True),
+            patch("bot.commands.starter.status", AsyncMock(return_value=st)),
+        ):
+            asyncio.run(AshenCog.usage_cmd.callback(cog, interaction))
+
+        out = send.await_args.args[0]
+        self.assertIn("**Starter today:** 3/10 used, 7 left (shared 40/200)", out)
+
 
 class ProviderLogoRenderingTests(unittest.TestCase):
     def test_provider_output_includes_shared_provider_label(self):

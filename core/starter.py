@@ -98,6 +98,63 @@ async def status(user_id, now=None) -> dict:
     }
 
 
+async def owner_stats(now=None) -> dict:
+    """Counts for the owner's `/starter` line in /ownerstats.
+
+    Numbers only, never message text. Requests, failures and people are for
+    today (the caps are daily); limit hits come from the events table;
+    converted counts people who used the starter and later stored their own
+    key, across all time.
+    """
+    start = limits.day_start() if now is None else now - now % 86400
+    req = await _count(None, start, False)
+    ok = await _count(None, start, True)
+    people = int(
+        (
+            await db.fetchone(
+                "SELECT COUNT(DISTINCT user_id) AS c FROM usage "
+                "WHERE provider=? AND created_at>=?",
+                (PROVIDER, start),
+            )
+        )["c"]
+    )
+    uh = int(
+        (
+            await db.fetchone(
+                "SELECT COUNT(*) AS c FROM events WHERE name=? AND created_at>=?",
+                (EVENT_USER_LIMIT, start),
+            )
+        )["c"]
+    )
+    gh = int(
+        (
+            await db.fetchone(
+                "SELECT COUNT(*) AS c FROM events WHERE name=? AND created_at>=?",
+                (EVENT_GLOBAL_LIMIT, start),
+            )
+        )["c"]
+    )
+    converted = int(
+        (
+            await db.fetchone(
+                "SELECT COUNT(DISTINCT u.user_id) AS c FROM usage u "
+                "JOIN user_keys k ON k.user_id=u.user_id "
+                "WHERE u.provider=?",
+                (PROVIDER,),
+            )
+        )["c"]
+    )
+    return {
+        "enabled": enabled(),
+        "requests": req,
+        "failures": req - ok,
+        "people": people,
+        "user_hits": uh,
+        "global_hits": gh,
+        "converted": converted,
+    }
+
+
 async def check(user_id, breaker=None, now=None):
     """None if the user may send a starter message, else (code, text).
 
