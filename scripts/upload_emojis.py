@@ -1,4 +1,4 @@
-"""Upload AshenAI emoji PNGs as Discord application emoji.
+"""Upload AshenAI static + animated emoji as Discord application emoji.
 
 Usage:
   python scripts/upload_emojis.py PATH/TO/discord-emoji
@@ -24,6 +24,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 API = "https://discord.com/api/v10"
+EMOJI_MIME_TYPES = {
+    ".png": "image/png",
+    ".gif": "image/gif",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
 ESSENTIALS = [
     "check",
     "x",
@@ -71,16 +78,21 @@ def key_for_filename(filename: str) -> str:
 def payload_for_file(path: Path) -> dict[str, str]:
     """Build Discord Create Application Emoji JSON without printing its contents."""
     image = base64.b64encode(path.read_bytes()).decode("ascii")
+    suffix = path.suffix.lower()
+    mime_type = EMOJI_MIME_TYPES.get(suffix)
+    if mime_type is None:
+        supported = ", ".join(sorted(EMOJI_MIME_TYPES))
+        raise ValueError(f"Unsupported emoji format {suffix!r}; use {supported}")
     return {
         "name": path.stem,
-        "image": f"data:image/png;base64,{image}",
+        "image": f"data:{mime_type};base64,{image}",
     }
 
 
 def wanted(filename: str, essentials: bool, already_uploaded: set[str]) -> bool:
     key = key_for_filename(filename)
     return (
-        filename.endswith(".png")
+        Path(filename).suffix.lower() in EMOJI_MIME_TYPES
         and key not in already_uploaded
         and (not essentials or key in ESSENTIALS)
     )

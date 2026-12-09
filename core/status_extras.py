@@ -5,6 +5,8 @@ from __future__ import annotations
 import random
 from collections.abc import Sequence
 
+_last_status_thought: str | None = None
+
 FAN_FACTS: tuple[str, ...] = (
     "AshenAI has 13 shared `ash` reaction-GIF actions, including `dance`, `hug`, `pat`, `wave`, `wink`, and `laugh`.",
     "AshenAI’s `/trivia` and `/quiz` share `QuizCog.start_quiz`.",
@@ -26,25 +28,35 @@ FAN_FACTS: tuple[str, ...] = (
 
 RANDOM_STATUS_THOUGHTS: tuple[str, ...] = (
     "I'm tired.",
-    "I'm here.",
-    "I'm ready.",
-    "I'm curious.",
-    "I'm quiet.",
-    "I'm listening.",
-    "I'm awake.",
-    "I'm paying attention.",
-    "I'm keeping track.",
-    "I'm in good shape.",
-    "I'm a little full.",
-    "I'm not sure.",
-    "I think we're okay.",
-    "I wonder what's next.",
-    "I don't mind the noise.",
-    "I'm ready for anything.",
-    "I'm dreaming in code.",
-    "I'm feeling light.",
-    "I'm checking the details.",
-    "I'm here when you need me.",
+    "I am feeling curious.",
+    "I am ready when you are.",
+    "I am quietly checking in.",
+    "I am curious about the next request.",
+    "I feel ready and calm.",
+    "I am listening for your request.",
+    "I am here for whatever comes.",
+    "I am checking details quietly.",
+    "Something new might appear.",
+    "There is nothing pressing right now.",
+    "I am still here.",
+    "I am waiting for a request.",
+    "I am paying attention.",
+    "I am keeping track.",
+    "I am thinking it through.",
+    "A quiet little hum is running.",
+    "My mind is full of possibilities.",
+    "I am calm, curious, and ready.",
+    "I am not sure, but I am trying.",
+    "I wonder what happens next.",
+    "I think this will work.",
+    "I am happy to help.",
+    "I am ready.",
+    "I am listening.",
+    "I am here.",
+    "Things are quiet on my side.",
+    "I am curious.",
+    "I am steady.",
+    "I am paying attention.",
 )
 
 
@@ -59,5 +71,11 @@ def random_fan_fact() -> str:
 
 
 def random_status_thought() -> str:
-    """Return one random, calibrated thought related to status."""
-    return random_choice(RANDOM_STATUS_THOUGHTS)
+    """Return a random status expression, avoiding an immediate repeat."""
+    global _last_status_thought
+    choices = list(RANDOM_STATUS_THOUGHTS)
+    if len(choices) > 1 and _last_status_thought in choices:
+        choices.remove(_last_status_thought)
+    thought = random.choice(choices)
+    _last_status_thought = thought
+    return thought

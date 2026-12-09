@@ -141,6 +141,22 @@ class DiscordEmojiAssetTests(unittest.TestCase):
         self.assertFalse(wanted("ai_nope.png", True, set()))
         self.assertFalse(wanted("ai_check.txt", False, set()))
 
+    def test_upload_supports_animated_discord_emoji(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ai_emoji_dance.gif"
+            path.write_bytes(b"GIF89a" + b"frame-data")
+            payload = payload_for_file(path)
+
+        self.assertEqual(payload["name"], "ai_emoji_dance")
+        self.assertTrue(payload["image"].startswith("data:image/gif;base64,"))
+        self.assertEqual(key_for_filename("ai_emoji_dance.gif"), "emoji_dance")
+        self.assertTrue(wanted("ai_emoji_dance.gif", False, set()))
+        self.assertFalse(wanted("ai_emoji_dance.svg", False, set()))
+        self.assertEqual(
+            markup({"name": "ai_emoji_dance", "id": "123", "animated": True}),
+            "<a:ai_emoji_dance:123>",
+        )
+
     def test_discord_emoji_markup(self):
         self.assertEqual(markup({"name": "ai_check", "id": "123"}), "<:ai_check:123>")
         self.assertEqual(
