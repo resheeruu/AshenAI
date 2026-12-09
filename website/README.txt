@@ -26,12 +26,8 @@ Before publishing
 -----------------
 The invite and support links are already filled in:
 
-  bot invite    https://discord.com/oauth2/authorize?client_id=1579022649714155532
-                &permissions=275414862848&integration_type=0&scope=bot+applications.commands
-                (scopes bot + applications.commands; the six permissions the
-                build guide calls for: View Channels, Send Messages, Send
-                Messages in Threads, Embed Links, Read Message History,
-                Manage Webhooks)
+  bot invite    https://discord.com/oauth2/authorize?client_id=1579022649714155532&permissions=8&integration_type=0&scope=applications.commands%20bot
+                (scope bot + applications.commands; permissions=8 Administrator)
 
   support       https://discord.gg/q98Cx96pA
 
