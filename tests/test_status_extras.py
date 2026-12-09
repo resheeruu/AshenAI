@@ -67,8 +67,8 @@ class StatusExtrasTests(unittest.TestCase):
                     asyncio.run(AshenCog.global_status_cmd.callback(cog, interaction))
 
             output = send.await_args.args[0]
-            self.assertIn("Fan fact: FACT", output, command_name)
-            self.assertIn("Random thought: THOUGHT", output, command_name)
+            self.assertIn("**Fan fact:** FACT", output, command_name)
+            self.assertIn("**Random thought:** THOUGHT", output, command_name)
             self.assertTrue(send.await_args.kwargs["ephemeral"], command_name)
 
     def test_fan_facts_are_ashenai_specific_not_invented_external_claims(self):
