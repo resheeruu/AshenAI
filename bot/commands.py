@@ -1579,8 +1579,7 @@ class AshenCog(commands.Cog):
         if random_extras:
             lines += [
                 "",
-                f"**Fan fact:** {status_extras.random_fan_fact()}",
-                f"**Random thought:** {status_extras.random_status_thought()}",
+                status_extras.random_status_thought(),
             ]
         await interaction.followup.send("\n".join(lines), ephemeral=True)
 
