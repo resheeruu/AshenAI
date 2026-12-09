@@ -18,6 +18,7 @@ from bot import chat
 from core import (
     config,
     db,
+    emoji_upload,
     gateway,
     history,
     icons,
@@ -555,7 +556,33 @@ class AshenCog(commands.Cog):
         )
         self.bot.tree.add_command(self.ctx_summary)
         self.bot.tree.add_command(self.ctx_translate)
-        asyncio.create_task(self._sync_provider_emojis())
+        asyncio.create_task(self._sync_emoji_assets())
+
+    async def _sync_emoji_assets(self) -> None:
+        """Provider logos first, then the one-shot ai_* upload when no map exists."""
+        await self._sync_provider_emojis()
+        await self._sync_app_emojis()
+
+    async def _sync_app_emojis(self) -> None:
+        """Upload the bundled ai_* emoji and activate the map immediately.
+
+        Runs only when `data/emoji_map.json` is missing, so it happens once per
+        deployment; existing application emoji are reused. Failures log status
+        codes or exception types only and leave the Unicode fallbacks in place.
+        """
+        try:
+            await self.bot.wait_until_ready()
+            session = getattr(self.bot, "http_session", None)
+            app_id = getattr(self.bot, "application_id", None)
+            if session is None or not app_id or not config.DISCORD_TOKEN:
+                return
+            await emoji_upload.sync(
+                session=session,
+                app_id=str(app_id),
+                token=config.DISCORD_TOKEN,
+            )
+        except Exception as exc:  # noqa: BLE001 - cosmetic sync must not crash bot
+            log.warning("app emoji sync failed: %s", type(exc).__name__)
 
     async def _sync_provider_emojis(self) -> None:
         """Create or refresh provider-logo application emojis from bundled PNGs.
