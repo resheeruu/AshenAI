@@ -82,6 +82,18 @@ class WebhookCacheTests(unittest.TestCase):
 
 
 class WebhookSendTests(unittest.TestCase):
+    def test_waits_for_discord_confirmation_and_does_not_duplicate_reply(self):
+        hook = FakeWebhook()
+        message = SimpleNamespace(channel=FakeChannel(), reply=AsyncMock())
+        with patch.object(webhooks, "_get_webhook", AsyncMock(return_value=hook)):
+            result = asyncio.run(
+                webhooks.send_webhook_or_reply(message, "hello", embed=None)
+            )
+
+        self.assertIsNotNone(result)
+        self.assertIs(hook.sent[0][1]["wait"], True)
+        message.reply.assert_not_awaited()
+
     def test_per_message_username_avatar_content_and_embed(self):
         hook = FakeWebhook()
         embed = discord.Embed(title="GIF", color=0xE8590C)

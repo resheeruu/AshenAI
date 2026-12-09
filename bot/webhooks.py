@@ -93,6 +93,10 @@ async def send_webhook_message(
         kwargs: dict[str, Any] = {
             "username": username or WEBHOOK_NAME,
             "avatar_url": avatar_url or DEFAULT_AVATAR_URL,
+            # discord.py returns None on success unless we ask for confirmation.
+            # send_webhook_or_reply relies on a returned message to avoid a
+            # duplicate normal-reply fallback after the webhook already sent.
+            "wait": True,
         }
         if content is not None:
             kwargs["content"] = content
