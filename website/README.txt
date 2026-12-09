@@ -45,10 +45,15 @@ The same files are mirrored in the bot repository under website/.
 
 v2 source additions (from /sdcard/Download/ashenai v2)
 ------------------------------------------------------
-  landing-v2-source.html   The 45.8 KB reference landing page from the v2
-                           Visual Guide (animated intro + 7-scene tour).
-                           Kept as a reference variant; index.html above is
-                           the live page and was NOT overwritten.
+  index.html               The v2 landing page from the Visual Guide
+                           revision 1 pack (animated intro + 7-scene tour,
+                           47.5 KB). It replaced the original landing page;
+                           the three invite buttons point at the real bot
+                           invite and the footer links to Commands, Privacy,
+                           Terms, Status, the support server, and GitHub.
+  landing-v2-source.html   The earlier 45.8 KB reference variant of the v2
+                           landing page, kept for comparison; index.html
+                           above is the live page.
   brand/                   The 8 official brand assets: hexagon/ember SVG,
                            32px favicon, 512px icons (dark/light/transparent),
                            ember mascot and 1200x630 social preview.
