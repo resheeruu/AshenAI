@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Free API key: Gemini - AshenAI</title>
+    <meta
+      name="description"
+      content="How to get a free Gemini API key from Google AI Studio and connect it to AshenAI."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:image"
+      content="../brand/ashenai-social-preview-1200x630.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:image"
+      content="../brand/ashenai-social-preview-1200x630.png"
+    />
+    <link rel="icon" type="image/svg+xml" href="../brand/ashenai-icon-512.svg" />
+    <style>
+      :root {
+        --bg: #121212;
+        --card: #1e1e22;
+        --text: #e9ecef;
+        --muted: #adb5bd;
+        --line: #2b2d31;
+        --acc: #e8590c;
+        --soft: #26262b;
+        --ok: #51cf66;
+        --font: Inter, system-ui, "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, "SF Mono", Consolas, Menlo, monospace;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme="dark"]) {
+          --bg: #f8f9fa;
+          --card: #ffffff;
+          --text: #212529;
+          --muted: #495057;
+          --line: #dee2e6;
+          --soft: #e9ecef;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: var(--font);
+        background: var(--bg);
+        color: var(--text);
+        margin: 0;
+        line-height: 1.6;
+      }
+      a {
+        color: var(--acc);
+      }
+      nav {
+        border-bottom: 1px solid var(--line);
+        padding: 14px 20px;
+      }
+      nav .wrap {
+        max-width: 860px;
+        margin: 0 auto;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      nav .logo {
+        font-weight: 700;
+        text-decoration: none;
+        color: var(--text);
+      }
+      main {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 40px 20px;
+      }
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+      }
+      h2 {
+        font-size: 1.3rem;
+        margin-top: 2rem;
+        margin-bottom: 0.75rem;
+        color: var(--acc);
+      }
+      p,
+      li {
+        color: var(--muted);
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.9em;
+        background: var(--soft);
+        padding: 2px 6px;
+        border-radius: 4px;
+        color: var(--text);
+      }
+      .steps {
+        padding-left: 1.2rem;
+      }
+      .steps li {
+        margin-bottom: 0.5rem;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 20px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      footer a {
+        margin: 0 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <div class="wrap">
+        <a class="logo" href="../index.html">AshenAI</a>
+        <a href="index.html">Provider guides</a>
+        <a href="../commands.html">Commands</a>
+      </div>
+    </nav>
+    <main>
+      <h1>Gemini (Google AI Studio)</h1>
+      <p>
+        A free way to try AshenAI with your own key. Google AI Studio issues API
+        keys with a free tier for Gemini models.
+      </p>
+
+      <h2>Who it is for</h2>
+      <p>
+        Use this if you want a free or low-cost way to try AshenAI. Google AI
+        Studio gives every Google account free API access within published
+        limits.
+      </p>
+
+      <h2>Check the current terms first</h2>
+      <p>
+        Free tier limits and key rules change. Check
+        <a
+          href="https://ai.google.dev/gemini-api/docs/rate-limits"
+          target="_blank"
+          rel="noopener"
+          >ai.google.dev/gemini-api/docs/rate-limits</a
+        >
+        for current free limits and
+        <a href="https://ai.google.dev/terms" target="_blank" rel="noopener"
+          >ai.google.dev/terms</a
+        >
+        for the current terms before you start.
+      </p>
+
+      <h2>Create an account</h2>
+      <ol class="steps">
+        <li>
+          Open
+          <a href="https://aistudio.google.com" target="_blank" rel="noopener"
+            >aistudio.google.com</a
+          >
+          and sign in with your Google account.
+        </li>
+        <li>Accept the current terms if Google asks.</li>
+        <li>Open the API key page once you are signed in.</li>
+      </ol>
+
+      <h2>Create a key</h2>
+      <ol class="steps">
+        <li>
+          Go to
+          <a
+            href="https://aistudio.google.com/apikey"
+            target="_blank"
+            rel="noopener"
+            >Get API key &rarr; Create API key</a
+          >.
+        </li>
+        <li>
+          Let Google create the key in a new or existing Cloud project, then
+          copy it.
+        </li>
+        <li>
+          Use a dedicated key for AshenAI, and set a spending limit in Google
+          Cloud if you enable billing for it.
+        </li>
+      </ol>
+
+      <h2>Pick a model</h2>
+      <p>
+        In AshenAI, the provider is <code>gemini</code>. Popular free-tier
+        models include <code>gemini-2.5-flash</code> and
+        <code>gemini-2.5-pro</code>. Copy the model name exactly as Google lists
+        it.
+      </p>
+
+      <h2>Use it</h2>
+      <p>
+        Run <code>/setup</code> in Discord, choose <code>gemini</code>, paste
+        your key, then paste the model name. Expect a short test message from
+        the bot once the key works.
+      </p>
+
+      <h2>If something fails</h2>
+      <p>
+        <strong>&ldquo;The provider rejected your API key.&rdquo;</strong>
+        Re-enter it with <code>/setup</code>. Also make sure the key belongs to
+        a Cloud project that has the Gemini API enabled.
+      </p>
+      <p>
+        <strong>&ldquo;Model not found for this provider.&rdquo;</strong>
+        Check the exact model name in AI Studio and paste it again.
+      </p>
+      <p>
+        <strong>&ldquo;Rate limit or quota reached.&rdquo;</strong>
+        Free tier requests per minute and per day are limited. Wait, or check
+        your quota in Google Cloud.
+      </p>
+
+      <h2>Privacy reminder</h2>
+      <p>
+        Messages you send to the bot go to Google. Your key is typed in Discord,
+        so it passes through Discord too.
+      </p>
+    </main>
+    <footer>
+      <div>&copy; AshenAI. Not affiliated with Discord or any AI provider.</div>
+      <div>
+        <a href="index.html">Provider guides</a>
+        <a href="../privacy.html">Privacy</a>
+        <a href="../terms.html">Terms</a>
+      </div>
+    </footer>
+  </body>
+</html>

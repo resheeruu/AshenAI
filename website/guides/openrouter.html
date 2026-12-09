@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Free API key: OpenRouter - AshenAI</title>
+    <meta
+      name="description"
+      content="How to get a free OpenRouter API key and connect it to AshenAI."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:image"
+      content="../brand/ashenai-social-preview-1200x630.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:image"
+      content="../brand/ashenai-social-preview-1200x630.png"
+    />
+    <link rel="icon" type="image/svg+xml" href="../brand/ashenai-icon-512.svg" />
+    <style>
+      :root {
+        --bg: #121212;
+        --card: #1e1e22;
+        --text: #e9ecef;
+        --muted: #adb5bd;
+        --line: #2b2d31;
+        --acc: #e8590c;
+        --soft: #26262b;
+        --ok: #51cf66;
+        --font: Inter, system-ui, "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, "SF Mono", Consolas, Menlo, monospace;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme="dark"]) {
+          --bg: #f8f9fa;
+          --card: #ffffff;
+          --text: #212529;
+          --muted: #495057;
+          --line: #dee2e6;
+          --soft: #e9ecef;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: var(--font);
+        background: var(--bg);
+        color: var(--text);
+        margin: 0;
+        line-height: 1.6;
+      }
+      a {
+        color: var(--acc);
+      }
+      nav {
+        border-bottom: 1px solid var(--line);
+        padding: 14px 20px;
+      }
+      nav .wrap {
+        max-width: 860px;
+        margin: 0 auto;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      nav .logo {
+        font-weight: 700;
+        text-decoration: none;
+        color: var(--text);
+      }
+      main {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 40px 20px;
+      }
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+      }
+      h2 {
+        font-size: 1.3rem;
+        margin-top: 2rem;
+        margin-bottom: 0.75rem;
+        color: var(--acc);
+      }
+      p,
+      li {
+        color: var(--muted);
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.9em;
+        background: var(--soft);
+        padding: 2px 6px;
+        border-radius: 4px;
+        color: var(--text);
+      }
+      .steps {
+        padding-left: 1.2rem;
+      }
+      .steps li {
+        margin-bottom: 0.5rem;
+      }
+      .notice {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--acc);
+        border-radius: 8px;
+        padding: 14px 18px;
+        margin: 1.5rem 0;
+      }
+      .notice strong {
+        color: var(--text);
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 20px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      footer a {
+        margin: 0 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <div class="wrap">
+        <a class="logo" href="../index.html">AshenAI</a>
+        <a href="index.html">Provider guides</a>
+        <a href="../commands.html">Commands</a>
+      </div>
+    </nav>
+    <main>
+      <h1>OpenRouter</h1>
+      <p>
+        A free or low-cost way to try AshenAI with your own key. One key gives
+        you access to many models through a single account.
+      </p>
+
+      <h2>Who it is for</h2>
+      <p>
+        Use this if you want a free or low-cost way to try AshenAI. OpenRouter
+        routes requests to many providers and offers some free models.
+      </p>
+
+      <h2>Check the current terms first</h2>
+      <p>
+        Free tiers and credits change. Check
+        <a href="https://openrouter.ai/credits" target="_blank" rel="noopener"
+          >openrouter.ai/credits</a
+        >
+        for current free options and
+        <a href="https://openrouter.ai/terms" target="_blank" rel="noopener"
+          >openrouter.ai/terms</a
+        >
+        for the current terms before you start.
+      </p>
+
+      <h2>Create an account</h2>
+      <ol class="steps">
+        <li>
+          Open
+          <a href="https://openrouter.ai" target="_blank" rel="noopener"
+            >openrouter.ai</a
+          >
+          and sign up.
+        </li>
+        <li>Confirm your email if it asks.</li>
+        <li>Open the dashboard once you are signed in.</li>
+      </ol>
+
+      <h2>Create a key</h2>
+      <ol class="steps">
+        <li>
+          Go to
+          <a
+            href="https://openrouter.ai/settings/keys"
+            target="_blank"
+            rel="noopener"
+            >Settings &rarr; API Keys</a
+          >.
+        </li>
+        <li>Click <strong>Create Key</strong>, give it a name, and copy it.</li>
+        <li>
+          Set a spending limit if OpenRouter offers one for your account, and
+          use a dedicated key for AshenAI rather than your main key.
+        </li>
+      </ol>
+
+      <h2>Pick a model</h2>
+      <p>
+        In AshenAI, the provider is <code>openrouter</code>. Popular free or
+        cheap models include
+        <code>deepseek/deepseek-chat-v3-0324:free</code> and
+        <code>z-ai/glm-4.5-air:free</code>. Copy the model name exactly,
+        including the <code>:free</code> suffix.
+      </p>
+
+      <h2>Use it</h2>
+      <p>
+        Run <code>/setup</code> in Discord, choose <code>openrouter</code>,
+        paste your key, then paste the model name. Expect a short test message
+        from the bot once the key works.
+      </p>
+
+      <h2>If something fails</h2>
+      <p>
+        <strong>&ldquo;The provider rejected your API key.&rdquo;</strong>
+        Re-enter it with <code>/setup</code> &mdash; copy the key again in case
+        a character was missed.
+      </p>
+      <p>
+        <strong>&ldquo;Model not found for this provider.&rdquo;</strong>
+        Check the exact model name on
+        <a href="https://openrouter.ai/models" target="_blank" rel="noopener"
+          >openrouter.ai/models</a
+        >
+        and paste it again.
+      </p>
+      <p>
+        <strong>&ldquo;Rate limit or quota reached.&rdquo;</strong>
+        Free models have per-day limits. Wait, check your credits, or pick
+        another free model.
+      </p>
+
+      <h2>Privacy reminder</h2>
+      <p>
+        Messages you send to the bot go to OpenRouter and then to the model
+        provider you picked. Your key is typed in Discord, so it passes through
+        Discord too.
+      </p>
+    </main>
+    <footer>
+      <div>&copy; AshenAI. Not affiliated with Discord or any AI provider.</div>
+      <div>
+        <a href="index.html">Provider guides</a>
+        <a href="../privacy.html">Privacy</a>
+        <a href="../terms.html">Terms</a>
+      </div>
+    </footer>
+  </body>
+</html>

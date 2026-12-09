@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Provider guides - AshenAI</title>
+    <meta
+      name="description"
+      content="Free API key guides for the AI providers you can use with AshenAI."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:image"
+      content="../brand/ashenai-social-preview-1200x630.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:image"
+      content="../brand/ashenai-social-preview-1200x630.png"
+    />
+    <link rel="icon" type="image/svg+xml" href="../brand/ashenai-icon-512.svg" />
+    <style>
+      :root {
+        --bg: #121212;
+        --card: #1e1e22;
+        --text: #e9ecef;
+        --muted: #adb5bd;
+        --line: #2b2d31;
+        --acc: #e8590c;
+        --soft: #26262b;
+        --font: Inter, system-ui, "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, "SF Mono", Consolas, Menlo, monospace;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme="dark"]) {
+          --bg: #f8f9fa;
+          --card: #ffffff;
+          --text: #212529;
+          --muted: #495057;
+          --line: #dee2e6;
+          --soft: #e9ecef;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: var(--font);
+        background: var(--bg);
+        color: var(--text);
+        margin: 0;
+        line-height: 1.6;
+      }
+      a {
+        color: var(--acc);
+      }
+      nav {
+        border-bottom: 1px solid var(--line);
+        padding: 14px 20px;
+      }
+      nav .wrap {
+        max-width: 860px;
+        margin: 0 auto;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      nav .logo {
+        font-weight: 700;
+        text-decoration: none;
+        color: var(--text);
+      }
+      main {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 40px 20px;
+      }
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+      }
+      h2 {
+        font-size: 1.3rem;
+        margin-top: 2rem;
+        margin-bottom: 0.75rem;
+        color: var(--acc);
+      }
+      p,
+      li {
+        color: var(--muted);
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.9em;
+        background: var(--soft);
+        padding: 2px 6px;
+        border-radius: 4px;
+        color: var(--text);
+      }
+      .guide-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+        margin-top: 20px;
+      }
+      .guide-card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 20px;
+        text-decoration: none;
+        color: var(--text);
+        display: block;
+      }
+      .guide-card:hover {
+        border-color: var(--acc);
+      }
+      .guide-card h3 {
+        margin: 0 0 6px;
+        font-size: 1.05rem;
+        color: var(--acc);
+      }
+      .guide-card p {
+        margin: 0;
+        font-size: 0.92rem;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 20px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      footer a {
+        margin: 0 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <div class="wrap">
+        <a class="logo" href="../index.html">AshenAI</a>
+        <a href="index.html">Provider guides</a>
+        <a href="../commands.html">Commands</a>
+      </div>
+    </nav>
+    <main>
+      <h1>Provider guides</h1>
+      <p>
+        AshenAI works with your own API key. These guides walk you through
+        getting a free or low-cost key from providers that offer one, then
+        connecting it with <code>/setup</code>.
+      </p>
+
+      <div class="guide-grid">
+        <a class="guide-card" href="openrouter.html">
+          <h3>OpenRouter</h3>
+          <p>One key for many models, with free options.</p>
+        </a>
+        <a class="guide-card" href="groq.html">
+          <h3>Groq</h3>
+          <p>Fast open models with free daily requests.</p>
+        </a>
+        <a class="guide-card" href="gemini.html">
+          <h3>Gemini</h3>
+          <p>Google AI Studio keys with a free tier.</p>
+        </a>
+        <a class="guide-card" href="cerebras.html">
+          <h3>Cerebras</h3>
+          <p>Fast open models on Cerebras hardware.</p>
+        </a>
+        <a class="guide-card" href="mistral.html">
+          <h3>Mistral</h3>
+          <p>Mistral models with a free developer tier.</p>
+        </a>
+      </div>
+
+      <h2>How it works</h2>
+      <p>
+        Every guide follows the same shape: check the current terms, create an
+        account, create a dedicated key, pick a model, then run
+        <code>/setup</code> in Discord. Free tiers and limits change, so each
+        guide links to the provider's current pricing and terms pages.
+      </p>
+      <p>
+        AshenAI itself is free. You pay the provider directly for whatever you
+        use beyond their free tier. Your key stays with AshenAI's encrypted
+        storage and is never shown again.
+      </p>
+    </main>
+    <footer>
+      <div>&copy; AshenAI. Not affiliated with Discord or any AI provider.</div>
+      <div>
+        <a href="index.html">Provider guides</a>
+        <a href="../privacy.html">Privacy</a>
+        <a href="../terms.html">Terms</a>
+      </div>
+    </footer>
+  </body>
+</html>

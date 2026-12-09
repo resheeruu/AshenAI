@@ -428,3 +428,13 @@ h3 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Status dot (replaces emoji indicators) */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  background: var(--ok);
+}

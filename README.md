@@ -146,10 +146,31 @@ python -m unittest discover -s tests -v
 
 ## Status
 
-Release 0.5 - 260 automated tests pass. The live Discord, Bifrost and provider connection is Phase 1/2 of the build guide and needs a real bot token and API keys.
+Release 0.5 - 306 automated tests pass. The live Discord, Bifrost and provider connection is Phase 1/2 of the build guide and needs a real bot token and API keys.
 
-Known gaps, tracked rather than hidden:
+## Provider guides
+
+AshenAI works with your own API key. These guides walk you through getting a free or low-cost key from popular providers, then connecting it with `/setup`.
+
+| Provider                                     | Quick start                               |
+| -------------------------------------------- | ----------------------------------------- |
+| [OpenRouter](website/guides/openrouter.html) | One key for many models, free options     |
+| [Groq](website/guides/groq.html)             | Fast open models with free daily requests |
+| [Gemini](website/guides/gemini.html)         | Google AI Studio keys with a free tier    |
+| [Cerebras](website/guides/cerebras.html)     | Fast open models on Cerebras hardware     |
+| [Mistral](website/guides/mistral.html)       | Mistral models with a free developer tier |
+
+See the [Provider guides](website/guides/index.html) hub page for the full set.
+
+## Emoji / icon cleanup
+
+- Replaced 🔥 data-URI favicons on `privacy.html`, `terms.html`, `status.html`, `commands.html` with the hexagon/ember brand SVG (`brand/ashenai-icon-512.svg`).
+- Replaced the 9 emoji `<h2>` headers in `commands.html` (🔑💬🎭🎲⚔️📊🛡️❓) with plain-text equivalents.
+- Dashboard pages now use the brand SVG icon in the sidebar logo and status indicator dots instead of emoji.
+
+## Known gaps, tracked rather than hidden:
 
 - `/profile_cmd` and `/profile_create` are named that way in code; they should become `/profile use`, `/profile list` and `/profile create` before launch.
 - Bifrost on Android/Termux is unverified — use direct mode if it does not start.
 - The Docker image has no `git` and ships without `.git`, so `startup-update.sh` skips its update check and just starts the bot. Rebuilding the image is how a Docker deployment gets new code; the script remains for hosts where git is present.
+- Hosting/domain for og:image absolutization, `#welcome`/#`faq` lines, legal second-person review remain with the user.
