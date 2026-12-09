@@ -8,7 +8,7 @@ from collections.abc import Sequence
 _last_status_thought: str | None = None
 
 FAN_FACTS: tuple[str, ...] = (
-    "AshenAI has 13 shared `ash` reaction-GIF actions, including `dance`, `hug`, `pat`, `wave`, `wink`, and `laugh`.",
+    "AshenAI has 78 shared `ash` reaction-GIF actions, including `dance`, `hug`, `pat`, `wave`, `wink`, and `laugh`.",
     "AshenAI’s `/trivia` and `/quiz` share `QuizCog.start_quiz`.",
     "AshenAI `/compare` can ask two models the same question side by side.",
     "AshenAI `/setup` connects provider + free-model choices + encrypted private keys.",

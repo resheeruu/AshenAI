@@ -15,23 +15,106 @@ from bot.webhooks import DEFAULT_AVATAR_URL, send_webhook_or_reply
 log = logging.getLogger("ashen.nekos")
 
 EMBER_COLOR = 0x6D28D9
-ASH_ACTIONS = frozenset(
+
+# Friendly names nekos.best does not use, mapped onto the closest real
+# category so `ash <action>` still fetches a GIF.
+ACTION_ALIASES: dict[str, str] = {
+    "boop": "poke",
+    "bully": "bonk",
+    "deredere": "smile",
+    "greet": "wave",
+    "grin": "smile",
+    "handholding": "handhold",
+    "hold": "carry",
+    "insult": "baka",
+    "kill": "shoot",
+    "lewd": "blush",
+    "lick": "bite",
+    "pats": "pat",
+    "scoff": "smug",
+    "sleepy": "sleep",
+    "snuggle": "cuddle",
+    "thonking": "think",
+    "thumbs": "thumbsup",
+    "thinking": "think",
+    "triggered": "angry",
+}
+
+# Every nekos.best GIF category; its neko/waifu/husbando/kitsune PNGs are
+# not reaction GIFs.
+GIF_CATEGORIES: frozenset[str] = frozenset(
     {
+        "angry",
+        "baka",
+        "bite",
+        "bleh",
+        "blowkiss",
+        "blush",
+        "bonk",
+        "bored",
+        "carry",
+        "clap",
+        "confused",
+        "cry",
+        "cuddle",
+        "dance",
+        "facepalm",
+        "feed",
+        "handhold",
+        "handshake",
+        "happy",
+        "highfive",
         "hug",
+        "kabedon",
+        "kick",
+        "kiss",
+        "lappillow",
+        "laugh",
+        "lurk",
+        "nod",
+        "nom",
+        "nope",
+        "nya",
         "pat",
+        "peck",
+        "poke",
+        "pout",
+        "punch",
+        "run",
+        "salute",
+        "shake",
+        "shocked",
+        "shoot",
+        "shrug",
+        "sip",
+        "slap",
+        "sleep",
+        "smile",
+        "smug",
+        "spin",
+        "stare",
+        "tableflip",
+        "teehee",
+        "think",
+        "thumbsup",
+        "tickle",
+        "wag",
         "wave",
         "wink",
-        "dance",
-        "smug",
-        "cry",
-        "slap",
-        "bite",
-        "bonk",
-        "poke",
-        "happy",
-        "laugh",
+        "yawn",
+        "yeet",
     }
 )
+
+# Every name accepted after `ash`: all GIF categories plus the aliases.
+ASH_ACTIONS: frozenset[str] = GIF_CATEGORIES | frozenset(ACTION_ALIASES)
+
+
+def resolve_action(action: str) -> str:
+    """Map an accepted action name onto its nekos.best category."""
+    return ACTION_ALIASES.get(action, action)
+
+
 ASH_TRIGGER_RE = re.compile(
     r"^ash\s+(?P<action>[a-zA-Z]+)(?:\s+(?P<rest>.*))?$",
     re.IGNORECASE | re.DOTALL,
@@ -50,6 +133,15 @@ def parse_ash_trigger(content: str | None) -> tuple[str, str] | None:
         return None
     rest = (match.group("rest") or "").strip()
     return action, rest
+
+
+def ash_help_text() -> str:
+    """Full `ash help` reply listing every accepted action."""
+    actions = ", ".join(f"`{name}`" for name in sorted(ASH_ACTIONS))
+    return (
+        f"{len(ASH_ACTIONS)} `ash` actions: {actions}. "
+        "Add `@user` or text after one: `ash hug @friend / hi`."
+    )
 
 
 def _truncate(value: Any, limit: int) -> str:
@@ -106,19 +198,108 @@ def _target_from_rest(rest: str, message: discord.Message) -> str | None:
 
 
 ACTION_PHRASES: dict[str, tuple[str, str]] = {
+    "angry": ("{author} is angry!!", "{author} is angry at {target}!!"),
+    "baka": ("{author} says baka!!", "{author} calls {target} baka!!"),
+    "bite": ("{author} is biting!!", "{author} bites {target}!!"),
+    "bleh": ("{author} goes bleh!!", "{author} blehs at {target}!!"),
+    "blowkiss": (
+        "{author} blows a kiss!!",
+        "{author} blows a kiss to {target}!!",
+    ),
+    "blush": ("{author} is blushing!!", "{author} blushes at {target}!!"),
+    "boop": ("{author} goes for a boop!!", "{author} boops {target}!!"),
+    "bonk": ("{author} is bonking!!", "{author} bonks {target}!!"),
+    "bored": ("{author} is bored!!", "{author} is bored with {target}!!"),
+    "bully": ("{author} is bullying!!", "{author} bullies {target}!!"),
+    "carry": ("{author} is carrying!!", "{author} carries {target}!!"),
+    "clap": ("{author} is clapping!!", "{author} claps for {target}!!"),
+    "confused": ("{author} is confused!!", "{author} is confused by {target}!!"),
+    "cry": ("{author} is crying!!", "{author} cries on {target}!!"),
+    "cuddle": ("{author} is cuddling!!", "{author} cuddles {target}!!"),
+    "dance": ("{author} is dancing!!", "{author} dances with {target}!!"),
+    "deredere": ("{author} goes deredere!!", "{author} gets deredere with {target}!!"),
+    "facepalm": ("{author} facepalms!!", "{author} facepalms at {target}!!"),
+    "feed": ("{author} is feeding!!", "{author} feeds {target}!!"),
+    "greet": ("{author} greets!!", "{author} greets {target}!!"),
+    "grin": ("{author} grins!!", "{author} grins at {target}!!"),
+    "handhold": ("{author} holds hands!!", "{author} holds {target}'s hand!!"),
+    "handholding": (
+        "{author} holds hands!!",
+        "{author} holds hands with {target}!!",
+    ),
+    "handshake": (
+        "{author} shakes hands!!",
+        "{author} shakes hands with {target}!!",
+    ),
+    "happy": ("{author} is happy!!", "{author} is happy with {target}!!"),
+    "highfive": (
+        "{author} goes for a high five!!",
+        "{author} high-fives {target}!!",
+    ),
+    "hold": ("{author} is holding on!!", "{author} holds {target}!!"),
     "hug": ("{author} shares a hug!!", "{author} hugs {target}!!"),
+    "insult": ("{author} throws shade!!", "{author} insults {target}!!"),
+    "kabedon": ("{author} kabedons!!", "{author} kabedons {target}!!"),
+    "kick": ("{author} kicks!!", "{author} kicks {target}!!"),
+    "kill": ("{author} is out for the kill!!", "{author} goes after {target}!!"),
+    "kiss": ("{author} is kissing!!", "{author} kisses {target}!!"),
+    "lappillow": (
+        "{author} offers a lap pillow!!",
+        "{author} shares a lap pillow with {target}!!",
+    ),
+    "laugh": ("{author} is laughing!!", "{author} laughs with {target}!!"),
+    "lewd": (
+        "{author} is getting flustered!!",
+        "{author} gets flustered with {target}!!",
+    ),
+    "lick": ("{author} is licking!!", "{author} licks {target}!!"),
+    "lurk": ("{author} is lurking!!", "{author} lurks near {target}!!"),
+    "nod": ("{author} nods!!", "{author} nods at {target}!!"),
+    "nom": ("{author} is nomming!!", "{author} noms {target}!!"),
+    "nope": ("{author} says nope!!", "{author} nopes at {target}!!"),
+    "nya": ("{author} says nya!!", "{author} nyas at {target}!!"),
     "pat": ("{author} is patting!!", "{author} pats {target}!!"),
+    "pats": ("{author} is patting!!", "{author} pats {target}!!"),
+    "peck": ("{author} pecks!!", "{author} pecks {target}!!"),
+    "poke": ("{author} pokes!!", "{author} pokes {target}!!"),
+    "pout": ("{author} is pouting!!", "{author} pouts at {target}!!"),
+    "punch": ("{author} throws a punch!!", "{author} punches {target}!!"),
+    "run": ("{author} is running!!", "{author} runs from {target}!!"),
+    "salute": ("{author} salutes!!", "{author} salutes {target}!!"),
+    "scoff": ("{author} scoffs!!", "{author} scoffs at {target}!!"),
+    "shake": ("{author} shakes head no!!", "{author} shakes head at {target}!!"),
+    "shocked": ("{author} is shocked!!", "{author} is shocked by {target}!!"),
+    "shoot": ("{author} takes aim!!", "{author} shoots at {target}!!"),
+    "shrug": ("{author} shrugs!!", "{author} shrugs at {target}!!"),
+    "sip": ("{author} takes a sip!!", "{author} sips with {target}!!"),
+    "slap": ("{author} slaps!!", "{author} slaps {target}!!"),
+    "sleep": ("{author} is sleeping!!", "{author} sleeps on {target}!!"),
+    "sleepy": ("{author} is nodding off!!", "{author} dozes on {target}!!"),
+    "smile": ("{author} smiles!!", "{author} smiles at {target}!!"),
+    "smug": ("{author} is smug!!", "{author} is smug at {target}!!"),
+    "snuggle": ("{author} is snuggling!!", "{author} snuggles {target}!!"),
+    "spin": ("{author} spins around!!", "{author} spins with {target}!!"),
+    "stare": ("{author} stares!!", "{author} stares at {target}!!"),
+    "tableflip": (
+        "{author} flips the table!!",
+        "{author} flips the table at {target}!!",
+    ),
+    "teehee": ("{author} teehees!!", "{author} teehees at {target}!!"),
+    "think": ("{author} is thinking!!", "{author} is thinking about {target}!!"),
+    "thonking": ("{author} is thonking!!", "{author} is thonking about {target}!!"),
+    "thumbs": ("{author} gives a thumbs up!!", "{author} gives {target} a thumbs up!!"),
+    "thumbsup": (
+        "{author} gives a thumbs up!!",
+        "{author} gives {target} a thumbs up!!",
+    ),
+    "tickle": ("{author} is tickling!!", "{author} tickles {target}!!"),
+    "thinking": ("{author} is thinking!!", "{author} is thinking about {target}!!"),
+    "triggered": ("{author} is triggered!!", "{author} is triggered by {target}!!"),
+    "wag": ("{author} wags happily!!", "{author} wags at {target}!!"),
     "wave": ("{author} waves!!", "{author} waves at {target}!!"),
     "wink": ("{author} winks!!", "{author} winks at {target}!!"),
-    "dance": ("{author} is dancing!!", "{author} dances with {target}!!"),
-    "smug": ("{author} is smug!!", "{author} is smug at {target}!!"),
-    "cry": ("{author} is crying!!", "{author} cries on {target}!!"),
-    "slap": ("{author} slaps!!", "{author} slaps {target}!!"),
-    "bite": ("{author} is biting!!", "{author} bites {target}!!"),
-    "bonk": ("{author} is bonking!!", "{author} bonks {target}!!"),
-    "poke": ("{author} pokes!!", "{author} pokes {target}!!"),
-    "happy": ("{author} is happy!!", "{author} is happy with {target}!!"),
-    "laugh": ("{author} is laughing!!", "{author} laughs with {target}!!"),
+    "yawn": ("{author} yawns!!", "{author} yawns at {target}!!"),
+    "yeet": ("{author} is about to yeet!!", "{author} yeets {target}!!"),
 }
 
 
@@ -184,24 +365,31 @@ async def handle_ash_message(message: discord.Message, client: Client) -> None:
         if content.lower() == "ash":
             await _reply(
                 message,
-                "Try `ash dance`, `ash hug`, `ash pat`, `ash wave`, or `ash wink`.",
+                "Try `ash dance`, `ash hug`, `ash pat`, `ash wave`, "
+                "`ash wink`, or `ash help` for every action.",
             )
         return
 
     action = match.group("action").lower()
     rest = (match.group("rest") or "").strip()
+    if action == "help":
+        log.info("ash GIF help shown")
+        await _reply(message, ash_help_text())
+        return
     if action not in ASH_ACTIONS:
         log.info("ash GIF unknown action action=%s", action)
         await _reply(
             message,
             f"Unknown `ash` action `{action}`. "
-            "Try `ash dance`, `ash hug`, `ash pat`, `ash wave`, or `ash wink`.",
+            "Try `ash dance`, `ash hug`, `ash pat`, `ash wave`, "
+            "`ash wink`, or `ash help`.",
         )
         return
 
+    category = resolve_action(action)
     log.info("ash GIF trigger accepted action=%s", action)
     try:
-        result = await client.get_image(action)
+        result = await client.get_image(category)
         if isinstance(result, list):
             if not result:
                 raise NotFound()

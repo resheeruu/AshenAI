@@ -23,7 +23,7 @@ A free Discord AI bot where **every user brings their own API key**. One bot, ma
 **Study, games and fun (no AI cost unless noted)**
 
 - **`/quiz` `/trivia`** — unified five-minute multiple-choice quizzes with A–D buttons, scoring, auto-advance and auto-delete; `/trivia` uses `/quiz`, `/trivia` can omit the topic, and `count` selects **1–5** questions.
-- **`ash <action> [@target / text]`** — reaction GIFs, case-insensitive; actions: `hug`, `pat`, `wave`, `wink`, `dance`, `smug`, `cry`, `slap`, `bite`, `bonk`, `poke`, `happy`, `laugh`. Example: `ash hug @friend / hi`. Ember embeds include GIF URLs + anime/artist/source metadata when available; webhook persona delivery reuses one webhook per channel with normal reply fallback.
+- **`ash <action> [@target / text]`** — reaction GIFs from `nekos.best`, case-insensitive; `ash help` lists all **78** actions: every nekos.best GIF category (`hug`, `pat`, `kiss`, `cuddle`, `dance`, `smug`, `cry`, `slap`, `bonk`, `poke`, `happy`, `laugh`, …) plus friendly aliases (`snuggle`, `pats`, `boop`, `greet`, `kill`, `bully`, `insult`, `lewd`, `grin`, `thinking`, …). Example: `ash hug @friend / hi`. Ember replies with a minimal GIF card; webhook persona delivery reuses one webhook per channel with normal reply fallback.
 - **`/remind` `/reminders`** — reminders that survive a restart.
 - **`/remember` `/notes`** — personal notes, optionally folded into your system prompt.
 - **`/arena` `/leaderboard` `/toolbox` `/qotd`** — side-by-side model battles the server votes on, points, one-shot fun prompts and a daily question.
@@ -117,7 +117,7 @@ cd website
 python3 -m http.server 8000    # open http://localhost:8000
 ```
 
-Before publishing, replace the `#invite` placeholder with your real bot invite link and the `#` footer links with your support server. The same files are mirrored in the [ashenai-website](https://github.com/resheeruu/ashenai-website) repository.
+The invite and support links are already filled in; if either changes, edit the href attributes in `index.html` — there is no build step. The same files are mirrored in the [ashenai-website](https://github.com/resheeruu/ashenai-website) repository.
 
 ## Tests
 
@@ -151,6 +151,5 @@ Release 0.5 - 260 automated tests pass. The live Discord, Bifrost and provider c
 Known gaps, tracked rather than hidden:
 
 - `/profile_cmd` and `/profile_create` are named that way in code; they should become `/profile use`, `/profile list` and `/profile create` before launch.
-- The website's `#invite` link and support-server link are placeholders.
 - Bifrost on Android/Termux is unverified — use direct mode if it does not start.
 - The Docker image has no `git` and ships without `.git`, so `startup-update.sh` skips its update check and just starts the bot. Rebuilding the image is how a Docker deployment gets new code; the script remains for hosts where git is present.

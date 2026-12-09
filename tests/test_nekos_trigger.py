@@ -9,11 +9,15 @@ import discord
 from nekosbest import APIError, ClientError, NotFound
 
 from bot.nekos import (
+    ACTION_ALIASES,
+    ACTION_PHRASES,
     ASH_ACTIONS,
     EMBER_COLOR,
+    ash_help_text,
     build_gif_embed,
     handle_ash_message,
     parse_ash_trigger,
+    resolve_action,
 )
 
 
@@ -33,6 +37,7 @@ class ParseAshTriggerTests(unittest.TestCase):
 
     def test_required_reaction_categories(self):
         required = {
+            # original set
             "hug",
             "pat",
             "wave",
@@ -46,8 +51,75 @@ class ParseAshTriggerTests(unittest.TestCase):
             "poke",
             "happy",
             "laugh",
+            # requested action list 1
+            "cuddle",
+            "snuggle",
+            "kiss",
+            "pats",
+            "boop",
+            "handholding",
+            "hold",
+            "tickle",
+            "nom",
+            "lick",
+            "greet",
+            "highfive",
+            "stare",
+            "punch",
+            "kill",
+            "bully",
+            "insult",
+            # requested action list 2
+            "blush",
+            "lewd",
+            "pout",
+            "shrug",
+            "sleepy",
+            "smile",
+            "thumbsup",
+            "wag",
+            "thinking",
+            "triggered",
+            "teehee",
+            "deredere",
+            "thonking",
+            "scoff",
+            "thumbs",
+            "grin",
+            # extras discovered on nekos.best
+            "angry",
+            "baka",
+            "tableflip",
+            "yeet",
+            "kabedon",
+            "lurk",
         }
         self.assertTrue(required.issubset(ASH_ACTIONS))
+
+    def test_every_action_resolves_to_a_nekosbest_gif_category(self):
+        from nekosbest.models import CATEGORIES
+
+        png_only = {"neko", "waifu", "husbando", "kitsune"}
+        for action in sorted(ASH_ACTIONS):
+            category = resolve_action(action)
+            self.assertIn(category, CATEGORIES, action)
+            self.assertNotIn(category, png_only, action)
+        for alias, target in ACTION_ALIASES.items():
+            self.assertIn(alias, ASH_ACTIONS, alias)
+            self.assertIn(target, ASH_ACTIONS, alias)
+
+    def test_every_action_has_solo_and_target_phrasing(self):
+        self.assertEqual(set(ACTION_PHRASES), set(ASH_ACTIONS))
+
+    def test_status_fan_fact_action_count_matches(self):
+        from core import status_extras
+
+        fact = next(
+            text
+            for text in status_extras.FAN_FACTS
+            if "`ash` reaction-GIF actions" in text
+        )
+        self.assertIn(f"{len(ASH_ACTIONS)} shared `ash` reaction-GIF actions", fact)
 
 
 class GifEmbedTests(unittest.TestCase):
@@ -216,9 +288,38 @@ class HandleAshMessageTests(unittest.TestCase):
             reply.assert_awaited_once()
             output = reply.await_args.args[1]
             self.assertIn("ash dance", output)
+            self.assertIn("ash help", output)
             if rejected_action:
                 self.assertIn(rejected_action, output)
                 self.assertIn("unknown", output.lower())
+
+    def test_ash_help_lists_every_action_without_fetching_a_gif(self):
+        for text in ("ash help", "ASH HELP"):
+            client = SimpleNamespace(get_image=AsyncMock())
+            reply = AsyncMock()
+            with patch("bot.nekos.send_webhook_or_reply", reply):
+                asyncio.run(handle_ash_message(self._message(text), client))
+
+            client.get_image.assert_not_awaited()
+            reply.assert_awaited_once()
+            output = reply.await_args.args[1]
+            self.assertEqual(output, ash_help_text())
+            self.assertIn(str(len(ASH_ACTIONS)), output)
+            for name in ("hug", "kill", "grin", "tableflip", "yeet", "snuggle"):
+                self.assertIn(f"`{name}`", output)
+
+    def test_alias_action_fetches_the_mapped_category(self):
+        result = SimpleNamespace(url="https://nekos.best/cuddle.gif")
+        client = SimpleNamespace(get_image=AsyncMock(return_value=result))
+        send = AsyncMock()
+        with patch("bot.nekos.send_webhook_or_reply", send):
+            asyncio.run(
+                handle_ash_message(self._message("ash snuggle @friend"), client)
+            )
+
+        client.get_image.assert_awaited_once_with("cuddle")
+        embed = send.await_args.kwargs["embed"]
+        self.assertEqual(embed.author.name, "User snuggles friend!!")
 
     def test_valid_ash_dance_logs_safe_progress_without_content_or_gif_url(self):
         result = SimpleNamespace(url="https://nekos.best/private-name.gif")
