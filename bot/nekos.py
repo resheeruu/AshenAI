@@ -86,12 +86,19 @@ def build_gif_embed(action: str, rest: str, result: Any) -> discord.Embed:
 
 
 async def _reply(message: discord.Message, text: str) -> None:
-    await send_webhook_or_reply(
-        message,
-        text,
-        username="AshenAI",
-        avatar_url=DEFAULT_AVATAR_URL,
-    )
+    try:
+        await send_webhook_or_reply(
+            message,
+            text,
+            username="AshenAI",
+            avatar_url=DEFAULT_AVATAR_URL,
+        )
+    except Exception as exc:  # noqa: BLE001 - optional error reply must not crash on_message
+        log.warning(
+            "ash GIF error reply failed error=%s status=%s",
+            type(exc).__name__,
+            getattr(exc, "status", None),
+        )
 
 
 async def handle_ash_message(message: discord.Message, client: Client) -> None:
@@ -127,12 +134,20 @@ async def handle_ash_message(message: discord.Message, client: Client) -> None:
         await _reply(message, "The GIF service had a problem. Try again.")
         return
 
-    await send_webhook_or_reply(
-        message,
-        username="AshenAI",
-        avatar_url=DEFAULT_AVATAR_URL,
-        embed=embed,
-    )
+    try:
+        await send_webhook_or_reply(
+            message,
+            username="AshenAI",
+            avatar_url=DEFAULT_AVATAR_URL,
+            embed=embed,
+        )
+    except Exception as exc:  # noqa: BLE001 - GIF output must not crash on_message
+        log.warning(
+            "ash GIF delivery failed action=%s error=%s status=%s",
+            action,
+            type(exc).__name__,
+            getattr(exc, "status", None),
+        )
 
 
 class NekosCog(commands.Cog):
@@ -144,9 +159,12 @@ class NekosCog(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
-        if message.author.bot:
+        if getattr(getattr(message, "author", None), "bot", False):
             return
-        await handle_ash_message(message, self.client)
+        try:
+            await handle_ash_message(message, self.client)
+        except Exception as exc:  # noqa: BLE001 - a GIF trigger must never break other listeners
+            log.warning("ash GIF handler failed error=%s", type(exc).__name__)
 
 
 async def setup(bot):

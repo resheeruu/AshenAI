@@ -1205,17 +1205,19 @@ class AshenCog(commands.Cog):
                 else f"{(r['i'] or 0) + (r['o'] or 0):,}"
             )
             lines.append(
-                f"`{r['provider']}/{r['model']}`: {r['n']} requests, {tok} tokens (7 days)"
+                f"{provider_branding.provider_label(str(r['provider']))} / {r['model']}: "
+                f"{r['n']} requests, {tok} tokens (7 days)"
             )
         if not rows:
             lines.append("No successful requests in the last 7 days.")
-            # ---------------- C1: catch-up summaries ----------------    @app_commands.command(name="catchup", description="Summarize recent channel messages (admin only)")    @app_commands.describe(count="Number of messages to read (default 200)")    async def catchup_cmd(self, interaction: discord.Interaction, count: app_commands.Range[int, 1, 1000] = 200):        """Show an estimate first; only send summary after user confirms."""        # Cannot run in DMs        if interaction.guild_id is None:            await interaction.response.send_message("❌ /catchup cannot be used in DMs.", ephemeral=True)            return        # Check admin permission + catchup_enabled flag        row = await db.fetchone("SELECT catchup_enabled FROM guild_settings WHERE guild_id=?", (interaction.guild_id,))        if not row or not row["catchup_enabled"]:            await interaction.response.send_message("❌ This server's admin has not enabled /catchup. Ask an admin to run `/setup` with catchup permissions.", ephemeral=True)            return        if not interaction.user.guild_permissions.manage_guild:            await interaction.response.send_message("❌ Only server admins can use /catchup.", ephemeral=True)            return        # Estimate: read a sample, count chars        async def count_chars(limit):            total = 0            async for msg in interaction.channel.history(limit=limit):                if msg.author.bot:                    continue                total += len(msg.content or "")                if total > 12000:                    break            return total        est = await count_chars(count)        # Show estimate with Confirm button        view = CatchupView(interaction.channel_id, count, est)        await interaction.response.send_message(            f"📜 **Catch-up summary**\n\n"            f"Reading **{count}** messages (excluding bots) from <#{interaction.channel_id}>.",            f"Estimated total text: **{est}** characters (max 12,000).",            f"This will send the names and texts to your AI key. **Confirm** to proceed, or **Cancel** to stop.",            view=view, ephemeral=True        )        if rated:
+        if rated:
             lines.append("")
             lines.append("**Your ratings** (private to you):")
             for r in rated:
                 face = "👍" if r["avg"] > 0 else "👎"
                 lines.append(
-                    f"-# {face} `{r['provider']}/{r['model']}`: {r['avg']:+.1f} from {r['n']} rating(s)"
+                    f"-# {face} {provider_branding.provider_label(str(r['provider']))} / {r['model']}: "
+                    f"{r['avg']:+.1f} from {r['n']} rating(s)"
                 )
         lines += [
             "",
@@ -1340,7 +1342,8 @@ class AshenCog(commands.Cog):
             success_pct = f"{(r['s'] / r['n'] * 100):.0f}% " if r["n"] > 0 else ""
             tok = "n/a" if r["t"] is None else f"{(r['t'] or 0):,}"
             lines.append(
-                f"-# `{r['provider']}/{r['model']}`: {r['n']} requests, {success_pct}{tok} tokens"
+                f"-# {provider_branding.provider_label(str(r['provider']))} / {r['model']}: "
+                f"{r['n']} requests, {success_pct}{tok} tokens"
             )
         if not rows:
             lines.append("No successful requests yet. Use `/setup` to get started.")
@@ -1368,7 +1371,8 @@ class AshenCog(commands.Cog):
         for m in s["models"][:5]:
             ms = "n/a" if m["avg_ms"] is None else f"{m['avg_ms'] / 1000:.1f}s"
             lines.append(
-                f"-# {m['provider']}/{m['model']}: {m['n']} requests, {m['failed']} failed, avg {ms}"
+                f"-# {provider_branding.provider_label(str(m['provider']))} / {m['model']}: "
+                f"{m['n']} requests, {m['failed']} failed, avg {ms}"
             )
         tip_list = insights.tips(s)
         if tip_list:

@@ -1,6 +1,6 @@
 discord.py>=2.4,<3
 aiohttp>=3.9
-nekosbest
+nekosbest==1.2.0
 # AES-256-GCM credential storage; imported lazily at use time, and installed
 # with --prefer-binary at startup to avoid source builds where wheels exist.
 cryptography>=42

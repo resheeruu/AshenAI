@@ -126,6 +126,45 @@ class HandleAshMessageTests(unittest.TestCase):
             asyncio.run(handle_ash_message(self._message("ash pat"), client))
         self.assertEqual(send.await_args.kwargs["embed"].image.url, result.url)
 
+    def test_ash_dance_uses_dance_gif_and_shared_delivery(self):
+        result = SimpleNamespace(
+            url="https://nekos.best/dance.gif",
+            anime_name="Some Anime",
+            artist_name="Artist",
+            source_url="https://example.com/source",
+        )
+        client = SimpleNamespace(get_image=AsyncMock(return_value=[result]))
+        message = self._message("ASH DANCE @friend / let's go")
+        send = AsyncMock()
+        with patch("bot.nekos.send_webhook_or_reply", send):
+            asyncio.run(handle_ash_message(message, client))
+
+        client.get_image.assert_awaited_once_with("dance")
+        embed = send.await_args.kwargs["embed"]
+        self.assertEqual(embed.title, "AshenAI · dance")
+        self.assertEqual(embed.description, "@friend / let's go")
+        self.assertEqual(embed.image.url, result.url)
+        fields = {field.name: field.value for field in embed.fields}
+        self.assertEqual(fields["Anime"], "Some Anime")
+        self.assertEqual(fields["Artist"], "Artist")
+        self.assertEqual(fields["Source"], result.source_url)
+        self.assertEqual(embed.color.value, EMBER_COLOR)
+
+    def test_gif_retrieval_and_delivery_errors_are_gracefully_contained(self):
+        client = SimpleNamespace(get_image=AsyncMock(side_effect=RuntimeError("x")))
+        with patch("bot.nekos.send_webhook_or_reply", AsyncMock()) as reply:
+            asyncio.run(handle_ash_message(self._message("ash dance"), client))
+        reply.assert_awaited_once()  # safe error reply attempt
+
+        client = SimpleNamespace(
+            get_image=AsyncMock(return_value=SimpleNamespace(url="https://x/dance.gif"))
+        )
+        with patch(
+            "bot.nekos.send_webhook_or_reply",
+            AsyncMock(side_effect=RuntimeError("x")),
+        ):
+            asyncio.run(handle_ash_message(self._message("ash dance"), client))
+
     def test_not_found_api_and_client_errors_are_graceful(self):
         for error in (NotFound(), APIError(503), ClientError("offline")):
             client = SimpleNamespace(get_image=AsyncMock(side_effect=error))

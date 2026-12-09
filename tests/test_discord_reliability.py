@@ -79,6 +79,108 @@ class UsageReliabilityTests(unittest.TestCase):
         self.assertTrue(send.await_args.args[0].startswith("**Today:**"))
 
 
+class ProviderLogoRenderingTests(unittest.TestCase):
+    def test_provider_output_includes_shared_provider_label(self):
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
+            followup=SimpleNamespace(send=send),
+        )
+        cog = object.__new__(AshenCog)
+        cog.bot = object()
+        with (
+            patch("bot.commands.db.fetchone", AsyncMock(return_value={"x": 1})),
+            patch("bot.commands.db.execute", AsyncMock()),
+            patch(
+                "bot.commands.provider_branding.provider_label",
+                side_effect=lambda provider: f"LOGO {provider}",
+            ),
+        ):
+            asyncio.run(
+                AshenCog.provider_cmd.callback(
+                    cog, interaction, SimpleNamespace(value="openai")
+                )
+            )
+
+        output = send.await_args.args[0]
+        self.assertIn("LOGO openai", output)
+
+    def test_usage_models_and_ratings_include_provider_logos(self):
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
+            followup=SimpleNamespace(send=send),
+        )
+        cog = object.__new__(AshenCog)
+
+        async def fetchall(sql, params=None):
+            if "FROM ratings" in sql:
+                return [
+                    {
+                        "provider": "anthropic",
+                        "model": "claude-sonnet-4-5",
+                        "avg": 1.0,
+                        "n": 1,
+                    }
+                ]
+            return [
+                {
+                    "provider": "openai",
+                    "model": "gpt-4o",
+                    "n": 2,
+                    "i": 10,
+                    "o": 20,
+                }
+            ]
+
+        with (
+            patch("bot.commands.limits.today", AsyncMock(return_value=(0, 0))),
+            patch("bot.commands.db.fetchall", AsyncMock(side_effect=fetchall)),
+            patch(
+                "bot.commands.provider_branding.provider_label",
+                side_effect=lambda provider: f"LOGO {provider}",
+            ),
+        ):
+            asyncio.run(AshenCog.usage_cmd.callback(cog, interaction))
+
+        output = send.await_args.args[0]
+        self.assertIn("LOGO openai / gpt-4o", output)
+        self.assertIn("LOGO anthropic / claude-sonnet-4-5", output)
+        self.assertNotIn("`openai/gpt-4o`", output)
+        self.assertNotIn("`anthropic/claude-sonnet-4-5`", output)
+
+    def test_topmodels_includes_provider_logos(self):
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(send_message=send),
+        )
+        cog = object.__new__(AshenCog)
+        rows = [
+            {
+                "provider": "openai",
+                "model": "gpt-4o",
+                "n": 3,
+                "s": 3,
+                "t": 100,
+            }
+        ]
+        with (
+            patch("bot.commands.db.fetchall", AsyncMock(return_value=rows)),
+            patch(
+                "bot.commands.provider_branding.provider_label",
+                side_effect=lambda provider: f"LOGO {provider}",
+            ),
+        ):
+            asyncio.run(AshenCog.topmodels_cmd.callback(cog, interaction))
+
+        output = send.await_args.args[0]
+        self.assertIn("LOGO openai / gpt-4o", output)
+        self.assertNotIn("`openai/gpt-4o`", output)
+
+
 class NamedPrivateCommandTests(unittest.TestCase):
     def test_setup_status_and_help_responses_are_supported(self):
         # These names remain registered; response style is checked in their
