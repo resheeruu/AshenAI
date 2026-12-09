@@ -1,0 +1,131 @@
+name: Build portable llama-cpp-python wheel (Ivy Bridge-safe)
+
+# Builds llama-cpp-python 0.3.38 (exact vendored llama.cpp f5e6915c) as a
+# manylinux x86_64 CPython 3.12 wheel with a portable CPU baseline:
+# SSE4.2 + AVX + F16C only (host: Intel Xeon E5-2697 v2 lacks AVX2/FMA/BMI2).
+# Branch-scoped: never runs on main, never triggers Wispbyte deploys.
+
+on:
+  push:
+    branches: [wheel-build]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout llama-cpp-python v0.3.38 (with vendored llama.cpp submodule)
+        uses: actions/checkout@v4
+        with:
+          repository: abetlen/llama-cpp-python
+          ref: v0.3.38
+          path: src
+          submodules: recursive
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install cibuildwheel
+        run: python -m pip install -U pip cibuildwheel
+
+      - name: Build manylinux x86_64 cp312 wheel with portable flags
+        env:
+          CIBW_BUILD: "cp312-manylinux_x86_64"
+          CIBW_ARCHS_LINUX: "x86_64"
+          CIBW_MANYLINUX_X86_64_IMAGE: "manylinux2014"
+          CIBW_ENVIRONMENT_LINUX: 'CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_SSE42=ON -DGGML_F16C=ON -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_BMI2=OFF -DGGML_AVX512=OFF -DGGML_AVX512_VBMI=OFF -DGGML_AVX512_VNNI=OFF -DGGML_AVX512_BF16=OFF -DGGML_AVX_VNNI=OFF -DGGML_AMX_TILE=OFF -DGGML_AMX_INT8=OFF -DGGML_AMX_BF16=OFF"'
+          CIBW_TEST_SKIP: "*"
+        run: python -m cibuildwheel src --output-dir wheelhouse
+
+      - name: Verify native libs contain no AVX2/FMA/BMI2/AVX512 instructions
+        run: |
+          set -e
+          mkdir -p extracted && tar -xzf wheelhouse/*.whl -C extracted 2>/dev/null || unzip -q wheelhouse/*.whl -d extracted
+          find extracted -name '*.whl' -o -name 'libggml-cpu*.so' | head
+          fail=0
+          for so in $(find extracted -name 'libggml-cpu*.so' ! -name '*.so.*.*' | sort -u); do
+            echo "== $so"
+            objdump -d --no-show-raw-insn "$so" > /tmp/dis.txt
+            total_ymm=$(grep -c '%ymm' /tmp/dis.txt || true)
+            echo "ymm instructions (AVX FP expected >0): $total_ymm"
+            for pat in '%zmm' 'vfmadd' 'vfnmadd' 'vfmsub' 'pdep' 'pext' 'rorx' 'vpdpbusd' '%tmm'; do
+              c=$(grep -c -- "$pat" /tmp/dis.txt || true)
+              echo "forbidden $pat: $c"
+              if [ "$c" != "0" ]; then fail=1; fi
+            done
+            # AVX2-only integer 256-bit ops (AT&T syntax mnemonic + %ymm operand)
+            c=$(grep -cE 'v(padd|psub|pmul|pshuf|perm|pack|punpck|movmsk|pextr|pinsr|extract|insert)[a-z0-9]*[[:space:]].*%ymm' /tmp/dis.txt || true)
+            echo "forbidden AVX2-int-ymm: $c"
+            if [ "$c" != "0" ]; then grep -E 'v(padd|psub|pmul|pshuf|perm|pack|punpck|movmsk|pextr|pinsr|extract|insert)[a-z0-9]*[[:space:]].*%ymm' /tmp/dis.txt | head -5; fail=1; fi
+          done
+          if [ "$fail" != "0" ]; then echo "STATIC VERIFY FAILED"; exit 1; fi
+          echo "STATIC VERIFY PASSED"
+
+      - name: Record wheel SHA-256
+        run: |
+          cd wheelhouse
+          sha256sum *.whl | tee ../wheel-sha256.txt
+          echo "WHEEL_SHA256=$(sha256sum *.whl | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          ls -la
+
+      - name: Install QEMU user-mode emulator
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user > /dev/null && qemu-x86_64 --version | head -1
+
+      - name: Get standalone CPython 3.12 for QEMU smoke test
+        run: |
+          set -e
+          URL=$(python3 - <<'PY'
+          import json, urllib.request
+          rel = json.load(urllib.request.urlopen("https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest"))
+          for a in rel["assets"]:
+              n = a["name"]
+              if n.startswith("cpython-3.12.") and "x86_64-unknown-linux-gnu-install_only.tar.gz" in n and "freethreaded" not in n:
+                  print(a["browser_download_url"])
+                  break
+          PY
+          )
+          echo "standalone python: $URL"
+          curl -sL "$URL" -o /tmp/pbs.tar.gz
+          mkdir -p /tmp/pbs && tar -xzf /tmp/pbs.tar.gz -C /tmp/pbs
+          /tmp/pbs/python/bin/python3.12 --version
+
+      - name: Install wheel into standalone python (native speed)
+        run: /tmp/pbs/python/bin/python3.12 -m pip install --no-cache-dir wheelhouse/*.whl
+
+      - name: Download GGUF model for smoke test
+        run: curl -sL -o model.gguf "https://huggingface.co/lmstudio-community/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf" && ls -l model.gguf
+
+      - name: QEMU Ivy Bridge smoke test (import + load + generate)
+        run: |
+          set -e
+          timeout 600 qemu-x86_64 -cpu IvyBridge /tmp/pbs/python/bin/python3.12 -c "import llama_cpp; print('[smoke] import ok')"
+          timeout 900 qemu-x86_64 -cpu IvyBridge /tmp/pbs/python/bin/python3.12 - <<'PY'
+          from llama_cpp import Llama
+          llm = Llama(model_path="model.gguf", n_ctx=512, n_threads=1, n_gpu_layers=0, verbose=False)
+          print("[smoke] load ok")
+          out = llm.create_chat_completion(messages=[{"role": "user", "content": "Say hello in one short sentence."}], max_tokens=16, temperature=0.7)
+          print("[smoke] generate ok:", out["choices"][0]["message"]["content"][:160])
+          PY
+
+      - name: Publish wheel as GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: llama-wheel-v0.3.38-portable1
+          name: llama-cpp-python 0.3.38 portable wheel (Ivy Bridge-safe)
+          body: |
+            Custom portable build of llama-cpp-python 0.3.38 (vendored llama.cpp f5e6915c28f10330885fcb9243a93ae98d3115ab).
+
+            Wheel SHA-256: ${{ env.WHEEL_SHA256 }}
+
+            Build flags (CMAKE_ARGS):
+            -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_SSE42=ON -DGGML_F16C=ON -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_BMI2=OFF -DGGML_AVX512=OFF -DGGML_AVX512_VBMI=OFF -DGGML_AVX512_VNNI=OFF -DGGML_AVX512_BF16=OFF -DGGML_AVX_VNNI=OFF -DGGML_AMX_TILE=OFF -DGGML_AMX_INT8=OFF -DGGML_AMX_BF16=OFF
+
+            Target: manylinux2014 x86_64, CPython 3.12. Verified: no AVX2/FMA/BMI2/AVX512 instructions in libggml-cpu (objdump), QEMU Ivy Bridge smoke test (import + load + generate).
+          files: wheelhouse/*.whl
+          fail_on_unmatched_files: true
