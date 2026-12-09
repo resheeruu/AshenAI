@@ -28,7 +28,7 @@ class StatusExtrasTests(unittest.TestCase):
         with self.assertRaises(IndexError):
             status_extras.random_choice([])
 
-    def test_status_and_global_status_share_random_fan_fact_and_thought(self):
+    def test_random_fan_fact_and_thought_only_on_status_not_global_status(self):
         from bot.commands import AshenCog
 
         for command_name, owner_check in (
@@ -67,8 +67,12 @@ class StatusExtrasTests(unittest.TestCase):
                     asyncio.run(AshenCog.global_status_cmd.callback(cog, interaction))
 
             output = send.await_args.args[0]
-            self.assertIn("**Fan fact:** FACT", output, command_name)
-            self.assertIn("**Random thought:** THOUGHT", output, command_name)
+            if command_name == "status_cmd":
+                self.assertIn("**Fan fact:** FACT", output, command_name)
+                self.assertIn("**Random thought:** THOUGHT", output, command_name)
+            else:
+                self.assertNotIn("**Fan fact:** FACT", output, command_name)
+                self.assertNotIn("**Random thought:** THOUGHT", output, command_name)
             self.assertTrue(send.await_args.kwargs["ephemeral"], command_name)
 
     def test_fan_facts_are_ashenai_specific_not_invented_external_claims(self):

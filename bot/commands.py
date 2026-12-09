@@ -1494,9 +1494,11 @@ class AshenCog(commands.Cog):
         name="status", description="Bot, gateway, and owner-global status"
     )
     async def status_cmd(self, interaction: discord.Interaction):
-        await self._send_status(interaction)
+        await self._send_status(interaction, random_extras=True)
 
-    async def _send_status(self, interaction: discord.Interaction):
+    async def _send_status(
+        self, interaction: discord.Interaction, *, random_extras: bool = False
+    ):
         await interaction.response.defer(ephemeral=True)
         started = getattr(interaction.client, "started_at", time.time())
         secs = max(0, int(time.time() - started))
@@ -1574,11 +1576,12 @@ class AshenCog(commands.Cog):
                 "-# Users without personal providers use the global free option.",
                 "-# Users with personal providers configured use their own keys.",
             ]
-        lines += [
-            "",
-            f"**Fan fact:** {status_extras.random_fan_fact()}",
-            f"**Random thought:** {status_extras.random_status_thought()}",
-        ]
+        if random_extras:
+            lines += [
+                "",
+                f"**Fan fact:** {status_extras.random_fan_fact()}",
+                f"**Random thought:** {status_extras.random_status_thought()}",
+            ]
         await interaction.followup.send("\n".join(lines), ephemeral=True)
 
     @app_commands.command(
