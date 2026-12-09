@@ -151,6 +151,46 @@ class ProviderLogoRenderingTests(unittest.TestCase):
         self.assertNotIn("`openai/gpt-4o`", output)
         self.assertNotIn("`anthropic/claude-sonnet-4-5`", output)
 
+    def test_insights_includes_provider_logos(self):
+        send = AsyncMock()
+        interaction = SimpleNamespace(
+            user=SimpleNamespace(id=42),
+            response=SimpleNamespace(send_message=send),
+        )
+        cog = object.__new__(AshenCog)
+        summary = {
+            "requests": 3,
+            "success_rate": 100,
+            "top_model": "gpt-4o",
+            "busiest_hour": None,
+            "tokens": 30,
+            "streak": 1,
+            "models": [
+                {
+                    "provider": "openai",
+                    "model": "gpt-4o",
+                    "n": 3,
+                    "failed": 0,
+                    "avg_ms": 100,
+                }
+            ],
+        }
+        with (
+            patch(
+                "bot.commands.insights.user_summary", AsyncMock(return_value=summary)
+            ),
+            patch("bot.commands.insights.daily_counts", AsyncMock(return_value=[])),
+            patch("bot.commands.insights.tips", return_value=[]),
+            patch(
+                "bot.commands.provider_branding.provider_label",
+                side_effect=lambda provider: f"LOGO {provider}",
+            ),
+        ):
+            asyncio.run(AshenCog.insights_cmd.callback(cog, interaction))
+
+        output = send.await_args.args[0]
+        self.assertIn("LOGO openai / gpt-4o", output)
+
     def test_topmodels_includes_provider_logos(self):
         send = AsyncMock()
         interaction = SimpleNamespace(
