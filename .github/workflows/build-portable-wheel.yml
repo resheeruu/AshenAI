@@ -48,26 +48,111 @@ jobs:
       - name: Verify native libs contain no AVX2/FMA/BMI2/AVX512 instructions
         run: |
           set -e
-          mkdir -p extracted && tar -xzf wheelhouse/*.whl -C extracted 2>/dev/null || unzip -q wheelhouse/*.whl -d extracted
-          find extracted -name '*.whl' -o -name 'libggml-cpu*.so' | head
-          fail=0
-          for so in $(find extracted -name 'libggml-cpu*.so' ! -name '*.so.*.*' | sort -u); do
-            echo "== $so"
-            objdump -d --no-show-raw-insn "$so" > /tmp/dis.txt
-            total_ymm=$(grep -c '%ymm' /tmp/dis.txt || true)
-            echo "ymm instructions (AVX FP expected >0): $total_ymm"
-            for pat in '%zmm' 'vfmadd' 'vfnmadd' 'vfmsub' 'pdep' 'pext' 'rorx' 'vpdpbusd' '%tmm'; do
-              c=$(grep -c -- "$pat" /tmp/dis.txt || true)
-              echo "forbidden $pat: $c"
-              if [ "$c" != "0" ]; then fail=1; fi
-            done
-            # AVX2-only integer 256-bit ops (AT&T syntax mnemonic + %ymm operand)
-            c=$(grep -cE 'v(padd|psub|pmul|pshuf|perm|pack|punpck|movmsk|pextr|pinsr|extract|insert)[a-z0-9]*[[:space:]].*%ymm' /tmp/dis.txt || true)
-            echo "forbidden AVX2-int-ymm: $c"
-            if [ "$c" != "0" ]; then grep -E 'v(padd|psub|pmul|pshuf|perm|pack|punpck|movmsk|pextr|pinsr|extract|insert)[a-z0-9]*[[:space:]].*%ymm' /tmp/dis.txt | head -5; fail=1; fi
-          done
-          if [ "$fail" != "0" ]; then echo "STATIC VERIFY FAILED"; exit 1; fi
-          echo "STATIC VERIFY PASSED"
+          mkdir -p extracted && unzip -q wheelhouse/*.whl -d extracted
+          python3 - <<'PY'
+          import glob, re, subprocess, sys
+
+          AVX2_INT_PREFIXES = (
+              "vpadd", "vpsub", "vpmul", "vpshuf", "vphadd", "vphsub", "vpmadd",
+              "vpsadbw", "vpsign", "vpavg", "vpack", "vpunpck", "vperm",
+              "vbroadcast", "vextracti", "vinserti", "vpmov", "vpsll", "vpsrl",
+              "vpsra", "vpcmp", "vpgather", "vgather", "vptest",
+          )
+          AVX_ALLOWED_FP = {"vinsertf128", "vextractf128", "vperm2f128"}
+          BMI_FORBIDDEN = {"pext", "pdep", "rorx", "bextr"}
+          FMA_PREFIXES = ("vfmadd", "vfnmadd", "vfmsub", "vfnmsub")
+
+          def parse(line):
+              if ":" not in line:
+                  return None, ""
+              rest = line.split(":", 1)[1].strip()
+              if not rest:
+                  return None, ""
+              parts = rest.split(None, 1)
+              return parts[0].lower(), (parts[1] if len(parts) > 1 else "")
+
+          def is_forbidden(line):
+              mnem, ops = parse(line)
+              if not mnem:
+                  return False
+              if mnem in AVX_ALLOWED_FP:
+                  return False
+              if "%zmm" in ops or "%tmm" in ops:
+                  return True
+              if re.search(r"%k[0-7]\b", ops):
+                  return True
+              if mnem in BMI_FORBIDDEN:
+                  return True
+              if mnem.startswith(FMA_PREFIXES):
+                  return True
+              if mnem.startswith("vpdpbusd"):
+                  return True
+              if "%ymm" in ops and mnem.startswith(AVX2_INT_PREFIXES):
+                  return True
+              return False
+
+          ALLOWED = [
+              "  1755d:\tvinsertf128 $0x1,0x10(%rdi,%rax,1),%ymm1,%ymm0",
+              "  1756e:\tvextractf128 $0x1,%ymm0,0x10(%rsi,%rax,1)",
+              "  1234:\tpextrw $0x1,%xmm0,%eax",
+              "  1234:\tpextrd $0x1,%xmm0,%eax",
+              "  1234:\tpextrb $0x1,%xmm0,%eax",
+              "  1234:\tvaddps %ymm1,%ymm0,%ymm0",
+              "  1234:\tvperm2f128 $0x1,%ymm1,%ymm0,%ymm0",
+              "  1234:\tvbroadcastss %xmm0,%xmm1",
+              "  1234:\tvzeroupper",
+          ]
+          FORBIDDEN = [
+              "  1234:\tpext %eax,%ebx,%ecx",
+              "  1234:\tpdep %eax,%ebx,%ecx",
+              "  1234:\trorx $0x5,%eax,%ebx",
+              "  1234:\tbextr %eax,%ebx,%ecx",
+              "  1234:\tvpaddd %ymm1,%ymm0,%ymm0",
+              "  1234:\tvpshufb %ymm1,%ymm0,%ymm0",
+              "  1234:\tvinserti128 $0x1,%xmm0,%ymm1,%ymm0",
+              "  1234:\tvextracti128 $0x1,%ymm0,%xmm1",
+              "  1234:\tvperm2i128 $0x1,%ymm1,%ymm0,%ymm0",
+              "  1234:\tvpermd %ymm1,%ymm0,%ymm0",
+              "  1234:\tvbroadcastss %xmm0,%ymm1",
+              "  1234:\tvfmadd132ps %ymm1,%ymm0,%ymm0",
+              "  1234:\tvfnmadd231ss %xmm1,%xmm0,%xmm0",
+              "  1234:\tvaddps %zmm1,%zmm0,%zmm0",
+              "  1234:\tvpdpbusd %zmm1,%zmm0,%zmm0",
+              "  1234:\tvpermps %ymm1,%ymm0,%ymm0",
+          ]
+          st_fail = 0
+          for line in ALLOWED:
+              if is_forbidden(line):
+                  print("SELFTEST FAIL allowed-flagged:", line.strip()); st_fail += 1
+          for line in FORBIDDEN:
+              if not is_forbidden(line):
+                  print("SELFTEST FAIL forbidden-missed:", line.strip()); st_fail += 1
+          print("SELFTEST", "FAIL" if st_fail else "PASS", "allowed=%d forbidden=%d failures=%d" % (len(ALLOWED), len(FORBIDDEN), st_fail), flush=True)
+          if st_fail:
+              sys.exit(1)
+
+          libs = sorted(set(glob.glob("extracted/**/libggml-cpu.so", recursive=True)))
+          print("libs:", libs, flush=True)
+          if not libs:
+              print("STATIC VERIFY FAILED: no libggml-cpu.so found")
+              sys.exit(1)
+          fail = 0
+          for so in libs:
+              print("== " + so, flush=True)
+              out = subprocess.run(["objdump", "-d", "--no-show-raw-insn", so], capture_output=True, text=True, check=True).stdout
+              ymm = out.count("%ymm")
+              print("ymm instructions (AVX FP expected >0): %d" % ymm, flush=True)
+              bad = [l for l in out.splitlines() if is_forbidden(l)]
+              print("forbidden instructions: %d" % len(bad), flush=True)
+              for l in bad[:10]:
+                  print("  FORBIDDEN:", l.strip(), flush=True)
+              if bad:
+                  fail = 1
+          if fail:
+              print("STATIC VERIFY FAILED")
+              sys.exit(1)
+          print("STATIC VERIFY PASSED")
+          PY
 
       - name: Record wheel SHA-256
         run: |
