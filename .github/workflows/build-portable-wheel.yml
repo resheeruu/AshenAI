@@ -290,7 +290,7 @@ jobs:
             return 0;
           }
           EOF
-          gcc -O2 -march=x86-64-v1 -o /tmp/cpuid_dump /tmp/cpuid_dump.c
+          gcc -O2 -march=x86-64 -o /tmp/cpuid_dump /tmp/cpuid_dump.c
           echo "[cpuid] ELF properties (informational):"; readelf -n /tmp/cpuid_dump 2>/dev/null | grep -i -m3 'x86' || echo "[cpuid] no x86 GNU property note present (baseline build)"
           echo "[cpuid] host native:"; /tmp/cpuid_dump
           echo "[cpuid] qemu IvyBridge:"; qemu-x86_64 -cpu IvyBridge /tmp/cpuid_dump | tee /tmp/cpuid_ivy.txt
