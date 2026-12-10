@@ -290,14 +290,14 @@ jobs:
             return 0;
           }
           EOF
-          echo "[cpuid] extracting manylinux_2_28 glibc sysroot..."
+          echo "[cpuid] extracting manylinux_2_28 glibc sysroot (in-container cp -a)..."
+          mkdir -p /tmp/mlsysroot
           docker pull -q quay.io/pypa/manylinux_2_28_x86_64
-          CID=$(docker create quay.io/pypa/manylinux_2_28_x86_64 sleep 1)
-          mkdir -p /tmp/mlsysroot/lib64 /tmp/mlsysroot/usr/lib64
-          docker cp $CID:/lib64/. /tmp/mlsysroot/lib64/
-          docker cp $CID:/usr/lib64/. /tmp/mlsysroot/usr/lib64/
-          docker rm $CID > /dev/null
-          ls /tmp/mlsysroot/lib64/ld-linux-x86-64.so.2
+          docker run --rm -v /tmp/mlsysroot:/out quay.io/pypa/manylinux_2_28_x86_64 cp -a /lib64 /usr/lib64 /out/
+          echo "[cpuid] sysroot loader/libc check:"
+          ls -l /tmp/mlsysroot/lib64/ld-linux-x86-64.so.2 /tmp/mlsysroot/lib64/libc.so.6
+          echo "[cpuid] broken symlinks in sysroot (first 5, informational):"
+          find /tmp/mlsysroot/lib64 /tmp/mlsysroot/usr/lib64 -type l ! -exec test -e {} \; -print 2>/dev/null | head -5 || true
           echo "[cpuid] compiling checker inside manylinux_2_28 (baseline glibc)..."
           docker run --rm -v /tmp:/tmp quay.io/pypa/manylinux_2_28_x86_64 gcc -O2 -march=x86-64 -o /tmp/cpuid_dump /tmp/cpuid_dump.c
           echo "[cpuid] ELF properties (informational):"; readelf -n /tmp/cpuid_dump 2>/dev/null | grep -i -m3 'x86' || echo "[cpuid] no x86 GNU property note present (baseline build)"
