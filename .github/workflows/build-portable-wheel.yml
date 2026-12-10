@@ -302,14 +302,23 @@ jobs:
           echo "[cpuid] broken symlinks in sysroot (first 5, informational):"
           find /tmp/mlsysroot/lib64 /tmp/mlsysroot/usr/lib64 -type l ! -exec test -e {} \; -print 2>/dev/null | head -5 || true
           echo "[cpuid] compiling checker inside manylinux_2_28 (baseline glibc)..."
-          docker run --rm -v /tmp:/tmp quay.io/pypa/manylinux_2_28_x86_64 gcc -static -march=x86-64 -o /tmp/cpuid_dump /tmp/cpuid_dump.c
-          echo "[cpuid] static linkage evidence:"
+          docker run --rm -v /tmp:/tmp quay.io/pypa/manylinux_2_28_x86_64 gcc -O2 -march=x86-64 -o /tmp/cpuid_dump /tmp/cpuid_dump.c
+          echo "[cpuid] dynamic linkage evidence:"
           file /tmp/cpuid_dump || true
-          ldd /tmp/cpuid_dump || true
-          echo "[cpuid] INTERP count (expect 0):"; readelf -l /tmp/cpuid_dump 2>/dev/null | grep -c INTERP || true
+          echo "[cpuid] INTERP count (expect 1):"; readelf -l /tmp/cpuid_dump 2>/dev/null | grep -c INTERP || true
+          echo "[cpuid] GLIBC version requirements:"; readelf -V /tmp/cpuid_dump 2>/dev/null | grep -m8 'GLIBC_' || true
           echo "[cpuid] ELF properties (informational):"; readelf -n /tmp/cpuid_dump 2>/dev/null | grep -i -m3 'x86' || echo "[cpuid] no x86 GNU property note present (baseline build)"
           echo "[cpuid] host native:"; /tmp/cpuid_dump
-          echo "[cpuid] qemu IvyBridge (static checker, no loader):"; qemu-x86_64 -cpu IvyBridge /tmp/cpuid_dump | tee /tmp/cpuid_ivy.txt
+          echo "[cpuid] guest library resolution check:"
+          qemu-x86_64 -cpu IvyBridge -L /tmp/mlsysroot -E LD_LIBRARY_PATH=/lib64:/usr/lib64 /tmp/mlsysroot/lib64/ld-linux-x86-64.so.2 --list /tmp/cpuid_dump | tee /tmp/cpuid-libs.txt || true
+          python3 - <<'PY'
+          import sys
+          t = open("/tmp/cpuid-libs.txt").read()
+          ok = ("GLIBC_2.35" not in t) and ("/lib64/libc.so.6" in t) and ("/usr/lib/x86_64-linux-gnu" not in t)
+          print("[cpuid] guest-libs PASS: sysroot libc resolved, no host Ubuntu paths" if ok else "[cpuid] guest-libs FAIL:\n" + t, flush=True)
+          sys.exit(0 if ok else 1)
+          PY
+          echo "[cpuid] qemu IvyBridge (manylinux sysroot + guest LD_LIBRARY_PATH):"; qemu-x86_64 -cpu IvyBridge -L /tmp/mlsysroot -E LD_LIBRARY_PATH=/lib64:/usr/lib64 /tmp/cpuid_dump | tee /tmp/cpuid_ivy.txt
           python3 - <<'PY'
           import sys
           vals = dict(kv.split("=") for kv in open("/tmp/cpuid_ivy.txt").read().split())
