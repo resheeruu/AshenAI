@@ -39,6 +39,12 @@ STARTER_MODEL = os.getenv("STARTER_MODEL", "auto")
 STARTER_HISTORY = _int("STARTER_HISTORY", 6)
 STARTER_MAX_INPUT = _int("STARTER_MAX_INPUT", 1500)
 
+# --- Local SmolLM2 (optional, lazy-loaded, see docs/localai.md) ---
+# Runtime/model are provisioned outside requirements.txt (portable wheel +
+# GGUF on the server); bot startup never imports llama_cpp.
+LOCALAI_MODEL_PATH = os.getenv("LOCALAI_MODEL_PATH", "").strip()
+LOCALAI_DISABLED = os.getenv("LOCALAI_DISABLED", "0") == "1"
+
 DEV_GUILD_ID = _int("DEV_GUILD_ID", 0)
 OWNER_ID = _int("OWNER_ID", 0)
 
