@@ -302,10 +302,14 @@ jobs:
           echo "[cpuid] broken symlinks in sysroot (first 5, informational):"
           find /tmp/mlsysroot/lib64 /tmp/mlsysroot/usr/lib64 -type l ! -exec test -e {} \; -print 2>/dev/null | head -5 || true
           echo "[cpuid] compiling checker inside manylinux_2_28 (baseline glibc)..."
-          docker run --rm -v /tmp:/tmp quay.io/pypa/manylinux_2_28_x86_64 gcc -O2 -march=x86-64 -o /tmp/cpuid_dump /tmp/cpuid_dump.c
+          docker run --rm -v /tmp:/tmp quay.io/pypa/manylinux_2_28_x86_64 gcc -static -march=x86-64 -o /tmp/cpuid_dump /tmp/cpuid_dump.c
+          echo "[cpuid] static linkage evidence:"
+          file /tmp/cpuid_dump || true
+          ldd /tmp/cpuid_dump || true
+          echo "[cpuid] INTERP count (expect 0):"; readelf -l /tmp/cpuid_dump 2>/dev/null | grep -c INTERP || true
           echo "[cpuid] ELF properties (informational):"; readelf -n /tmp/cpuid_dump 2>/dev/null | grep -i -m3 'x86' || echo "[cpuid] no x86 GNU property note present (baseline build)"
           echo "[cpuid] host native:"; /tmp/cpuid_dump
-          echo "[cpuid] qemu IvyBridge (manylinux sysroot):"; qemu-x86_64 -cpu IvyBridge -L /tmp/mlsysroot /tmp/cpuid_dump | tee /tmp/cpuid_ivy.txt
+          echo "[cpuid] qemu IvyBridge (static checker, no loader):"; qemu-x86_64 -cpu IvyBridge /tmp/cpuid_dump | tee /tmp/cpuid_ivy.txt
           python3 - <<'PY'
           import sys
           vals = dict(kv.split("=") for kv in open("/tmp/cpuid_ivy.txt").read().split())
@@ -320,13 +324,28 @@ jobs:
       - name: QEMU Ivy Bridge smoke test (import + load + generate)
         run: |
           set -e
-          timeout 600 qemu-x86_64 -cpu IvyBridge -L /tmp/mlsysroot /tmp/pbs/python/bin/python3.12 -c "import llama_cpp; print('[smoke] import ok')"
-          timeout 900 qemu-x86_64 -cpu IvyBridge -L /tmp/mlsysroot /tmp/pbs/python/bin/python3.12 - <<'PY'
+          echo "[smoke] guest library resolution check:"
+          qemu-x86_64 -cpu IvyBridge -L /tmp/mlsysroot -E LD_LIBRARY_PATH=/lib64:/usr/lib64 /tmp/mlsysroot/lib64/ld-linux-x86-64.so.2 --list /tmp/pbs/python/bin/python3.12 | tee /tmp/guest-libs.txt || true
+          python3 - <<'PY'
+          import sys
+          t = open("/tmp/guest-libs.txt").read()
+          ok = ("GLIBC_2.35" not in t) and ("/lib64/libc.so.6" in t) and ("/usr/lib/x86_64-linux-gnu" not in t)
+          print("[smoke] guest-libs PASS: sysroot libc resolved, no host Ubuntu paths, no GLIBC_2.35 mismatch" if ok else "[smoke] guest-libs FAIL: resolved libraries:\n" + t, flush=True)
+          sys.exit(0 if ok else 1)
+          PY
+          timeout 600 qemu-x86_64 -cpu IvyBridge -L /tmp/mlsysroot -E LD_LIBRARY_PATH=/lib64:/usr/lib64 /tmp/pbs/python/bin/python3.12 -c "import llama_cpp; print('[smoke] import ok')"
+          timeout 900 qemu-x86_64 -cpu IvyBridge -L /tmp/mlsysroot -E LD_LIBRARY_PATH=/lib64:/usr/lib64 /tmp/pbs/python/bin/python3.12 - <<'PY'
+          import time
           from llama_cpp import Llama
+          t0 = time.time()
           llm = Llama(model_path="model.gguf", n_ctx=512, n_threads=1, n_gpu_layers=0, verbose=False)
-          print("[smoke] load ok")
+          print("[smoke] load ok init_s=%.2f" % (time.time() - t0), flush=True)
+          t1 = time.time()
           out = llm.create_chat_completion(messages=[{"role": "user", "content": "Say hello in one short sentence."}], max_tokens=16, temperature=0.7)
-          print("[smoke] generate ok:", out["choices"][0]["message"]["content"][:160])
+          elapsed = time.time() - t1
+          usage = out.get("usage") or {}
+          toks = int(usage.get("completion_tokens") or 0)
+          print("[smoke] generate ok elapsed_s=%.2f completion_tokens=%d tok_per_s=%.2f text=%s" % (elapsed, toks, (toks / elapsed if elapsed > 0 else 0.0), out["choices"][0]["message"]["content"][:160]), flush=True)
           PY
 
       - name: Publish wheel as GitHub Release asset
