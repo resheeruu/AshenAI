@@ -179,30 +179,38 @@ jobs:
               for addr, l in flagged[:10]:
                   print("  FORBIDDEN:", l.strip(), flush=True)
               total_bad += len(flagged)
-              # Function-level analysis: resolve flagged addresses to symbols.
-              try:
-                  nm_out = subprocess.run(["nm", "-C", "--defined-only", "--print-size", so], capture_output=True, text=True, check=True).stdout
-              except Exception as exc:
-                  print("  nm failed: %s" % type(exc).__name__, flush=True)
-                  continue
+              # Function-level analysis via readelf dynsym (survives stripped symtab).
               syms = []
-              for nl in nm_out.splitlines():
-                  p = nl.split(None, 3)
-                  if len(p) >= 4 and p[2] in ("T", "W", "t", "w"):
-                      try:
-                          syms.append((int(p[0], 16), int(p[1], 16), p[3].strip()))
-                      except ValueError:
-                          continue
+              try:
+                  re_out = subprocess.run(["readelf", "-sW", so], capture_output=True, text=True, check=True).stdout
+                  print("  readelf FUNC samples:", flush=True)
+                  shown = 0
+                  for rl in re_out.splitlines():
+                      if "FUNC" in rl and shown < 3:
+                          print("   ", rl.strip()[:160], flush=True)
+                          shown += 1
+                  pat = re.compile(r"^\s*\d+:\s+([0-9a-f]+)\s+(\d+)\s+FUNC\s+\S+\s+\S+\s+\S+\s+(.+?)\s*$")
+                  for rl in re_out.splitlines():
+                      mm = pat.match(rl)
+                      if mm:
+                          syms.append((int(mm.group(1), 16), int(mm.group(2)), mm.group(3).split("@")[0]))
+              except Exception as exc:
+                  print("  readelf failed: %s" % type(exc).__name__, flush=True)
               syms.sort()
+              print("  symbols parsed: %d" % len(syms), flush=True)
               by_func = {}
+              unresolved = 0
               for addr, l in flagged:
                   owner = None
                   for s, sz, n in syms:
-                      if s <= addr < s + sz:
+                      if sz and s <= addr < s + sz:
                           owner = (s, sz, n)
                           break
+                  if owner is None:
+                      unresolved += 1
                   key = owner[2] if owner else "<no-symbol>"
                   by_func.setdefault(key, []).append((addr, l, owner))
+              print("  unresolved flagged addresses: %d of %d" % (unresolved, len(flagged)), flush=True)
               addr_lines = {}
               for l in lines:
                   a, m, o = parse(l)
@@ -211,18 +219,20 @@ jobs:
               for fname, items in sorted(by_func.items(), key=lambda kv: -len(kv[1])):
                   print("  FUNC %s flagged=%d" % (fname, len(items)), flush=True)
                   owner = items[0][2]
-                  if owner:
-                      s, sz, _n = owner
-                      guards = []
-                      for a in sorted(addr_lines):
-                          if s <= a < s + sz:
-                              m, o, raw = addr_lines[a]
-                              if m == "cpuid" or (m.startswith("call") and ("has_" in raw or "avx" in raw.lower() or "features" in raw.lower())):
-                                  guards.append(raw.strip())
-                      for g in guards[:3]:
-                          print("    GUARD-EVIDENCE:", g, flush=True)
-                      if not guards:
-                          print("    GUARD-EVIDENCE: none found in function", flush=True)
+                  if not owner:
+                      print("    GUARD-EVIDENCE: unavailable (unresolved symbol; limitation reported, not assumed safe)", flush=True)
+                      continue
+                  s, sz, _n = owner
+                  guards = []
+                  for a in sorted(addr_lines):
+                      if s <= a < s + sz:
+                          m, o, raw = addr_lines[a]
+                          if m == "cpuid" or (m.startswith("call") and ("has_" in raw or "avx" in raw.lower() or "features" in raw.lower())):
+                              guards.append(raw.strip())
+                  for g in guards[:3]:
+                      print("    GUARD-EVIDENCE:", g, flush=True)
+                  if not guards:
+                      print("    GUARD-EVIDENCE: none found in function", flush=True)
           print("STATIC ADVISORY: %d flagged instructions across libs (categories above)." % total_bad, flush=True)
           print("STATIC ADVISORY: gating decision is the QEMU Ivy Bridge smoke test, not this scan.", flush=True)
           print("STATIC VERIFY COMPLETE (advisory)")
@@ -280,7 +290,8 @@ jobs:
             return 0;
           }
           EOF
-          gcc -O2 -o /tmp/cpuid_dump /tmp/cpuid_dump.c
+          gcc -O2 -march=x86-64-v1 -o /tmp/cpuid_dump /tmp/cpuid_dump.c
+          echo "[cpuid] ELF properties (informational):"; readelf -n /tmp/cpuid_dump 2>/dev/null | grep -i -m3 'x86' || echo "[cpuid] no x86 GNU property note present (baseline build)"
           echo "[cpuid] host native:"; /tmp/cpuid_dump
           echo "[cpuid] qemu IvyBridge:"; qemu-x86_64 -cpu IvyBridge /tmp/cpuid_dump | tee /tmp/cpuid_ivy.txt
           python3 - <<'PY'
