@@ -291,9 +291,12 @@ jobs:
           }
           EOF
           echo "[cpuid] extracting manylinux_2_28 glibc sysroot (in-container cp -a)..."
-          mkdir -p /tmp/mlsysroot
           docker pull -q quay.io/pypa/manylinux_2_28_x86_64
-          docker run --rm -v /tmp/mlsysroot:/out quay.io/pypa/manylinux_2_28_x86_64 cp -a /lib64 /usr/lib64 /out/
+          mkdir -p /tmp/mlsysroot/lib64 /tmp/mlsysroot/usr/lib64
+          docker run --rm \
+            -v /tmp/mlsysroot:/out \
+            quay.io/pypa/manylinux_2_28_x86_64 \
+            sh -c 'cp -a /lib64/. /out/lib64/ && cp -a /usr/lib64/. /out/usr/lib64/'
           echo "[cpuid] sysroot loader/libc check:"
           ls -l /tmp/mlsysroot/lib64/ld-linux-x86-64.so.2 /tmp/mlsysroot/lib64/libc.so.6
           echo "[cpuid] broken symlinks in sysroot (first 5, informational):"
