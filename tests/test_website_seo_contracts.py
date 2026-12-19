@@ -306,5 +306,35 @@ class WebsiteSeoContractsTests(unittest.TestCase):
         self.assertNotIn('Not tracked by API yet', script)
 
 
+    def test_privacy_notice_discloses_rights_transfers_retention_and_operator_gap(self):
+        html = (ROOT / "website" / "privacy.html").read_text(encoding="utf-8")
+        for heading in (
+            "Who is responsible for your information",
+            "How and why information is used",
+            "Who receives information",
+            "International processing",
+            "Retention",
+            "Your privacy rights",
+            "Cookies and similar technologies",
+            "Children and age limits",
+            "Security and incidents",
+        ):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, html)
+        self.assertIn("verified legal name", html)
+        self.assertIn("complete verified subprocessor register", html)
+        self.assertIn("not legal advice", html)
+
+    def test_terms_preserve_mandatory_consumer_rights_and_avoid_fake_governing_law(self):
+        html = (ROOT / "website" / "terms.html").read_text(encoding="utf-8")
+        self.assertIn("User content and AI output", html)
+        self.assertIn("Nothing in these terms excludes or limits", html)
+        self.assertIn("mandatory consumer rights", html)
+        self.assertIn("Governing law and disputes", html)
+        self.assertIn("must be completed after the operator's location", html)
+        self.assertIn("not legal advice", html)
+
+
+
 if __name__ == "__main__":
     unittest.main()

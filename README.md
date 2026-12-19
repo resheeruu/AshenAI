@@ -205,3 +205,7 @@ AshenAI uses the official ember logo from `website/brand/` (mirrored to `assets/
 - Image generation and text-to-speech are implemented as optional commands. Users can connect their own image/voice credentials in `/setup`; the operator can configure shared Cloudflare image and Deepgram voice defaults. Live provider generation still requires a production smoke test, and provider free quotas/prices can change. Video generation is intentionally out of scope.
 - The Docker image is immutable and starts `python main.py` directly. Rebuild and redeploy the image to update code; mount `/data` persistently for SQLite.
 - Hosting/domain for og:image absolutization, `#welcome`/#`faq` lines, legal second-person review remain with the user.
+
+## License
+
+AshenAI is licensed under the [Apache License, Version 2.0](LICENSE). See the license text for permissions, conditions, patent terms, and limitations. Third-party dependencies, provider services, and bundled assets may be subject to separate terms; see their respective notices and licenses.
