@@ -308,3 +308,41 @@ class WebsiteSeoContractsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_homepage_smooth_scroll_is_gated_by_reduced_motion_preference(self):
+        html = (ROOT / "website" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}", html)
+        self.assertNotIn("*{box-sizing:border-box}html{scroll-behavior:smooth}", html)
+
+    def test_light_theme_accent_text_meets_contrast_and_buttons_keep_brand_orange(self):
+        # Regression: orange text on the light surface must meet WCAG AA while buttons retain the brand fill.
+        html = (ROOT / "website" / "index.html").read_text(encoding="utf-8")
+        self.assertRegex(html, r":root:not\(\[data-theme=\"?dark\"?\]\)\s*\{[^}]*--acc-text:\s*#c2410c")
+        self.assertRegex(html, r":root\{[^}]*--acc-text:\s*#e8590c")
+        self.assertIsNone(re.search(r"(?<![-\w])color\s*:\s*var\(--acc\)", html))
+
+    def test_dashboard_form_inputs_show_visible_keyboard_focus(self):
+        css = (ROOT / "website" / "dashboard" / "css" / "dashboard.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.form-input:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--acc\)")
+        self.assertNotRegex(css, r"\.form-input:focus\s*\{[^}]*outline:\s*none")
+
+    def test_status_page_has_main_landmark_and_guides_do_not_skip_heading_levels(self):
+        status = (ROOT / "website" / "status.html").read_text(encoding="utf-8")
+        self.assertIn('<main class="container">', status)
+        self.assertEqual(status.count("<main"), status.count("</main>"))
+        guides = (ROOT / "website" / "guides" / "index.html").read_text(encoding="utf-8")
+        self.assertNotRegex(guides, r"<h3[\s>]")
+        self.assertIn(".guide-card h2 {", guides)
+
+    def test_template_studio_import_and_rollback_controls_have_accessible_names(self):
+        html = (ROOT / "website" / "dashboard" / "template-studio.html").read_text(encoding="utf-8")
+        self.assertIn('id="discord-template-url"', html)
+        self.assertRegex(html, r'id="discord-template-url"[^>]*aria-label="[^"]+"')
+        self.assertRegex(html, r'<select id="install-history"[^>]*aria-label="[^"]+"')
+
+    def test_homepage_hero_and_chat_mockup_shrink_within_phone_width(self):
+        html = (ROOT / "website" / "index.html").read_text(encoding="utf-8")
+        self.assertIn(".hero-g{grid-template-columns:minmax(0,1fr)!important}", html)
+        self.assertIn(".phone{width:min(390px,100%);", html)
+        self.assertNotIn(".hero-g{grid-template-columns:1fr!important}", html)

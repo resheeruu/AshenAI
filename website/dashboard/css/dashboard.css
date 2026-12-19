@@ -355,8 +355,9 @@ h3 {
   font: 15px var(--font);
 }
 
-.form-input:focus {
-  outline: none;
+.form-input:focus-visible {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
   border-color: var(--acc);
 }
 
