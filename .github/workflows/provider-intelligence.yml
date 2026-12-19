@@ -74,11 +74,17 @@ jobs:
           git add -f data/provider-intelligence.json
           git commit -m "chore: refresh provider intelligence snapshot"
           git push origin "$branch"
-          gh pr create \
+          if gh pr create \
             --base main \
             --head "$branch" \
             --title "chore: refresh provider intelligence snapshot" \
-            --body "Automated provider/model discovery refresh. This PR updates discovery metadata only; it does not grant Free eligibility or enable new routing. Review the diff and CI before merging."
+            --body "Automated provider/model discovery refresh. This PR updates discovery metadata only; it does not grant Free eligibility or enable new routing. Review the diff and CI before merging."; then
+            echo "Created provider-intelligence review PR."
+          else
+            echo "::warning::GitHub Actions cannot create pull requests in this repository. The snapshot branch was pushed; open the review PR through the connected GitHub workflow."
+            echo "Provider-intelligence snapshot branch: `$branch`" >> "$GITHUB_STEP_SUMMARY"
+            echo "Open a review PR: https://github.com/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
           # Pull requests created with GITHUB_TOKEN do not automatically
           # trigger pull_request workflows. Dispatch the safe validation
