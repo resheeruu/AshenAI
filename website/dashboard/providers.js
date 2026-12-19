@@ -425,7 +425,7 @@
   const saved=mediaConnections[mediaService.value]||{};
   mediaModel.value=(preferred&&item?.models?.some(model=>model.id===preferred)?preferred:(saved.provider===item?.id?saved.model||"":""));
   mediaAccountGroup.hidden=mediaProvider.value!=="cloudflare";
-  mediaBrand.textContent=item?item.description:"";if(mediaLogo){mediaLogo.hidden=!item?.logoUrl;if(item?.logoUrl){mediaLogo.src=item.logoUrl;mediaLogo.alt=item.name+" logo";}else{mediaLogo.removeAttribute("src");mediaLogo.alt="";}}
+  mediaBrand.textContent=item?item.description:"";if(mediaLogo){const registry=window.AshenProviderIcons;const logoUrl=item?.logoUrl||(registry&&(registry.iconUrl(item?.id)||registry.iconUrl(item?.name)))||"";mediaLogo.hidden=!logoUrl;if(logoUrl){mediaLogo.src=logoUrl;mediaLogo.alt=(item?.name||item?.id||"Provider")+" logo";}else{mediaLogo.removeAttribute("src");mediaLogo.alt="";}}
   const configured=saved.provider===mediaProvider.value&&saved.provider;
   mediaRemove.hidden=!configured;
   if(configured){
